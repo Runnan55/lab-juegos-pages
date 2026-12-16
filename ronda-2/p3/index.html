@@ -1,0 +1,1755 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>P3 · Demolibola</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000}
+  canvas{display:block}
+  #flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:5}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:"Arial Black","Segoe UI Black",Impact,system-ui,sans-serif;color:#fff6e8;letter-spacing:.5px;user-select:none}
+  /* HUD grande y mínimo, con la paleta del juego */
+  .o{text-shadow:0 3px 0 #23263a,2px 2px 0 #23263a,-2px 2px 0 #23263a,2px -1px 0 #23263a,-2px -1px 0 #23263a}
+  #top{position:absolute;left:0;right:0;top:12px;display:flex;justify-content:space-between;align-items:flex-start;padding:0 24px}
+  .box small{display:block;font-size:12px;letter-spacing:3px;color:#ffd23f}
+  .box b{display:block;font-size:40px;line-height:1.05}
+  #hTime{text-align:center} #hTime b{font-size:46px}
+  #hTime.hurry b{color:#ff8a3d;animation:pulse .45s infinite alternate}
+  #hBalls{text-align:right} #hBalls b{color:#2de2e6;letter-spacing:4px}
+  #hBuild{position:absolute;top:84px;left:50%;transform:translateX(-50%);font-size:14px;letter-spacing:2px;white-space:nowrap}
+  #hBuild b{color:#ffd23f}
+  #hDebris{position:absolute;right:26px;top:50%;transform:translateY(-50%);width:30px;height:44vh}
+  #hDebris .lbl{position:absolute;bottom:100%;right:-8px;margin-bottom:8px;font-size:11px;letter-spacing:2px;color:#ffd23f;white-space:nowrap}
+  #hDebris .bar{position:absolute;inset:0;border:3px solid #fff6e8;border-radius:9px;background:#23263acc;overflow:hidden;box-shadow:0 4px 0 #23263a}
+  #hDebris .bar i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#c8553d,#ff8a3d 60%,#ffd23f);transition:height .15s}
+  #hDebris.warn .bar{border-color:#ff8a3d;animation:warn .35s infinite alternate}
+  #hCombo{position:absolute;left:30px;top:44%;font-size:34px;color:#2de2e6;transform-origin:left center;opacity:0;transition:opacity .15s}
+  #hCombo small{display:block;font-size:16px;color:#ffd23f}
+  #hMsg{position:absolute;left:0;right:0;top:27%;text-align:center;font-size:76px;color:#ffd23f;opacity:0}
+  #hMsg .sub{font-size:24px;color:#fff6e8;margin-top:4px}
+  #hMsg.pop{animation:msg 1.6s ease-out forwards}
+  #hHint{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);font-size:19px;text-align:center;white-space:nowrap}
+  #hCharge{width:260px;height:12px;margin:8px auto 0;border:3px solid #fff6e8;border-radius:8px;background:#23263acc;overflow:hidden}
+  #hCharge i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2de2e6,#ffd23f,#ff8a3d)}
+  .ft{position:absolute;left:0;top:0;font-size:24px;white-space:nowrap;will-change:transform}
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at center,#23263a33 0%,#23263acc 75%)}
+  .screen.hide{display:none}
+  .screen h1{font-size:min(14vw,128px);margin:0;color:#ffd23f;letter-spacing:2px;transform:rotate(-3deg);text-shadow:0 6px 0 #c8553d,0 12px 0 #23263a,0 0 48px #ff8a3d99}
+  .pitch{font-family:system-ui,sans-serif;font-weight:800;font-size:20px;max-width:660px;margin:18px auto 18px;line-height:1.35}
+  .keys{display:grid;grid-template-columns:auto auto;gap:7px 22px;font-family:system-ui,sans-serif;font-size:16px;font-weight:700;text-align:left;background:#23263add;padding:14px 22px;border-radius:14px;border:3px solid #ffd23f;box-shadow:0 6px 0 #23263a}
+  .keys span:nth-child(odd){color:#ffd23f}
+  kbd{display:inline-block;padding:0 8px;border-radius:6px;background:#fff6e8;color:#23263a;font-weight:900;box-shadow:0 3px 0 #ff8a3d;margin:0 2px;font-family:system-ui,sans-serif}
+  .go{margin-top:24px;font-size:30px;color:#2de2e6;animation:blink 1s infinite}
+  #end .score{font-size:min(12vw,96px);color:#fff6e8;margin:6px 0}
+  #end .why{font-family:system-ui,sans-serif;font-weight:800;font-size:22px;color:#ff8a3d}
+  #end .stats{font-family:system-ui,sans-serif;font-weight:700;font-size:17px;line-height:1.6;margin-top:6px}
+  #end .stats b{color:#ffd23f}
+  @keyframes msg{0%{opacity:0;transform:scale(2.3)}9%{opacity:1;transform:scale(.94)}15%{transform:scale(1)}72%{opacity:1}100%{opacity:0;transform:translateY(-24px)}}
+  @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+  @keyframes warn{from{box-shadow:0 0 0 #ff8a3d}to{box-shadow:0 0 22px #ff8a3d}}
+  @keyframes blink{50%{opacity:.35}}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="flash"></div>
+<div id="hud"><!-- marcador, mensajes, pantalla de título / fin --></div>
+<script>
+// ===== Núcleo 3D del laboratorio (ronda 2): juice + sonido + bucle. Todo local, sin servidores =====
+// J: estado de juice independiente del render. El juego aplica J.shakeOffset() a la cámara.
+const J = {
+  trauma: 0, shakeMax: 0.6, hitstop: 0, slowT: 0, slowScale: 0.3, flashT: 0, flashMax: 0, dirX: 0, dirY: 0, time: 0,
+  shake(t, dx = 0, dy = 0) { this.trauma = Math.min(1, this.trauma + t); const l = Math.hypot(dx, dy) || 1; this.dirX = dx / l; this.dirY = dy / l; },
+  stop(ms) { this.hitstop = Math.max(this.hitstop, ms / 1000); },
+  slow(ms, scale = 0.3) { this.slowT = Math.max(this.slowT, ms / 1000); this.slowScale = scale; },
+  // destello de pantalla completa: usa el div #flash (color CSS)
+  flash(ms, color = '#fff', alpha = 0.55) {
+    this.flashT = this.flashMax = ms / 1000;
+    const f = document.getElementById('flash'); if (f) { f.style.background = color; f.dataset.a = alpha; }
+  },
+  update(dt) {
+    this.time += dt;
+    this.trauma = Math.max(0, this.trauma - dt * 1.4);
+    this.slowT = Math.max(0, this.slowT - dt);
+    this.flashT = Math.max(0, this.flashT - dt);
+    const f = document.getElementById('flash');
+    if (f) f.style.opacity = this.flashMax > 0 ? (this.flashT / this.flashMax) * (+f.dataset.a || 0.5) : 0;
+  },
+  // desplazamiento de cámara (unidades del mundo) para aplicar tras colocar la cámara
+  shakeOffset() {
+    const k = this.trauma * this.trauma * this.shakeMax, t = this.time;
+    if (k < 1e-4) return { x: 0, y: 0, z: 0, roll: 0 };
+    return {
+      x: (Math.sin(t * 91.7) + Math.sin(t * 37.3) * 0.5) * k * 0.6 + this.dirX * k * 0.5,
+      y: (Math.cos(t * 83.1) + Math.cos(t * 41.9) * 0.5) * k * 0.6 + this.dirY * k * 0.5,
+      z: Math.sin(t * 61.3) * k * 0.3, roll: Math.sin(t * 53) * k * 0.05
+    };
+  }
+};
+
+// ===== Sonido sintetizado (WebAudio). Se activa con el primer clic o tecla =====
+const SFX = {
+  ctx: null, master: null, muted: false,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain(); this.master.gain.value = 0.35;
+    this.master.connect(this.ctx.destination);
+  },
+  // tono con deslizamiento de frecuencia
+  tone(f0, f1, dur, type = 'sine', vol = 0.5, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  },
+  // ruido filtrado (golpes, salpicaduras, viento)
+  noise(dur, vol = 0.4, freq = 1200, type = 'lowpass', delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay, n = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    s.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = vol;
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t);
+  },
+  // variación de tono aleatoria ±10 %
+  vary(f) { return f * (0.9 + Math.random() * 0.2); }
+};
+
+// Variante para música/ambiente: nota con envolvente suave
+SFX.pad = function (f, dur, vol = 0.08, type = 'triangle', delay = 0) {
+  if (!this.ctx || this.muted) return;
+  const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+};
+window.addEventListener('pointerdown', () => SFX.init(), true);
+window.addEventListener('keydown', () => SFX.init(), true);
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)); // suavizado independiente de los FPS
+
+// Bucle principal: respeta la pausa del panel, el hit stop y la cámara lenta.
+// update(dt) = lógica; render(dt, rawDt) = dibujo (sigue durante el hit stop para que se vea el impacto).
+function runLoop(update, render) {
+  let last = performance.now();
+  function frame(now) {
+    const raw = Math.min(0.05, (now - last) / 1000); last = now;
+    let dt = 0;
+    if (!window.labPaused) {
+      J.update(raw);
+      if (J.hitstop > 0) J.hitstop -= raw;
+      else { dt = J.slowT > 0 ? raw * J.slowScale : raw; update(dt); }
+    }
+    render(dt, raw);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ¿El evento viene del panel de puntuación?
+const isUi = e => !!(e.target && e.target.closest && e.target.closest('#labBtn,#labOv'));
+
+// Config del panel de puntuación (paleta del juego)
+window.LAB_CFG = { id: 'P3', ronda: 2, nombre: 'Demolibola', theme: { bg: '#23263a', card: '#2f3350', text: '#fff6e8', accent: '#ffd23f' } };
+// Captura de errores para pruebas
+window.__lab = { errors: [], ready: false };
+window.addEventListener('error', e => window.__lab.errors.push(String(e.message || e.error || e)));
+window.addEventListener('unhandledrejection', e => window.__lab.errors.push('promise: ' + String(e.reason)));
+</script>
+<script>
+// ===== Panel de puntuación del laboratorio =====
+// No envía nada a ningún servidor: solo copia un texto al portapapeles.
+(function () {
+  const cfg = window.LAB_CFG;
+  const th = cfg.theme;
+  window.labPaused = false;
+
+  const css = `
+  #labBtn{position:fixed;right:16px;bottom:16px;z-index:50;padding:10px 16px;border-radius:999px;
+    border:2px solid ${th.accent};background:${th.bg};color:${th.text};font:700 15px system-ui,sans-serif;
+    cursor:pointer;box-shadow:0 4px 0 ${th.accent}55;transition:transform .08s}
+  #labBtn:hover{transform:translateY(-2px)} #labBtn:active{transform:translateY(2px) scale(.96)}
+  #labOv{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:#000a}
+  #labOv.on{display:grid}
+  #labCard{width:min(440px,94vw);max-height:94vh;overflow:auto;background:${th.card};color:${th.text};
+    border:3px solid ${th.accent};border-radius:16px;padding:18px 20px;font:15px system-ui,sans-serif;
+    box-shadow:0 10px 0 ${th.accent}44;animation:labPop .18s cubic-bezier(.3,1.6,.6,1)}
+  @keyframes labPop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  #labCard h2{margin:0 0 4px;font-size:20px;color:${th.accent}}
+  #labCard .sub{opacity:.75;margin-bottom:12px;font-size:13px}
+  .labRow{display:grid;grid-template-columns:110px 1fr 28px;align-items:center;gap:8px;margin:6px 0}
+  .labRow input{accent-color:${th.accent};width:100%}
+  .labRow b{text-align:right;color:${th.accent}}
+  .labSeg{display:flex;gap:6px;margin:10px 0}
+  .labSeg button,.labAct button,#labCopy,#labClose{flex:1;padding:9px 6px;border-radius:10px;cursor:pointer;
+    border:2px solid ${th.accent}88;background:transparent;color:${th.text};font:700 14px system-ui,sans-serif}
+  .labSeg button.sel,.labAct button.sel{background:${th.accent};color:${th.bg};border-color:${th.accent}}
+  .labAct{display:flex;gap:6px;margin:10px 0}
+  #labCom{width:100%;box-sizing:border-box;min-height:64px;border-radius:10px;padding:8px;resize:vertical;
+    background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;font:14px system-ui,sans-serif}
+  #labCopy{width:100%;margin-top:10px;background:${th.accent};color:${th.bg};border-color:${th.accent};font-size:16px}
+  #labClose{width:100%;margin-top:6px}
+  #labOut{margin-top:8px;font-size:12px;opacity:.85;word-break:break-word;min-height:1em}
+  #labSel{width:100%;padding:6px;border-radius:8px;background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;margin-bottom:8px}
+  .labLbl{font-weight:700;margin-top:8px}`;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  const btn = document.createElement('button');
+  btn.id = 'labBtn'; btn.type = 'button'; btn.textContent = '📝 Puntuar';
+  document.body.appendChild(btn);
+
+  const KEYS = ['Diversión', 'Juice', 'Controles', 'Visual', 'Setting', 'Originalidad'];
+  const ov = document.createElement('div'); ov.id = 'labOv';
+  const opts = cfg.options || null;
+  ov.innerHTML = `<div id="labCard" role="dialog" aria-label="Puntuar">
+    <h2 id="labTitle"></h2><div class="sub">El panel no envía nada: solo copia el texto para pegarlo en Duet.</div>
+    ${opts ? '<select id="labSel"></select>' : ''}
+    ${KEYS.map((k, i) => `<div class="labRow"><span>${k}</span><input type="range" min="1" max="10" value="5" data-i="${i}"><b>5</b></div>`).join('')}
+    <div class="labLbl">¿Otra partida?</div>
+    <div class="labSeg" id="labAgain"><button type="button" data-v="sí">Sí</button><button type="button" data-v="no">No</button></div>
+    <div class="labLbl">Comentario</div>
+    <textarea id="labCom" placeholder="Qué te gustó, qué cambiarías…"></textarea>
+    <div class="labLbl">Acción</div>
+    <div class="labAct" id="labAct"><button type="button" data-v="mantener">🟢 Mantener</button><button type="button" data-v="archivar">📦 Archivar</button><button type="button" data-v="borrar">🗑️ Borrar</button></div>
+    <button type="button" id="labCopy">Copiar para Duet</button>
+    <button type="button" id="labClose">Volver (P / Esc)</button>
+    <div id="labOut"></div></div>`;
+  document.body.appendChild(ov);
+
+  const $ = s => ov.querySelector(s);
+  const state = { vals: [5, 5, 5, 5, 5, 5], again: null, action: null, cur: opts ? opts[0] : cfg };
+  if (opts) {
+    $('#labSel').innerHTML = opts.map((o, i) => `<option value="${i}">${o.id} · Ronda ${o.ronda} — ${o.nombre}</option>`).join('');
+    $('#labSel').addEventListener('change', e => { state.cur = opts[+e.target.value]; title(); });
+  }
+  function title() { $('#labTitle').textContent = `Puntuar ${state.cur.id} · Ronda ${state.cur.ronda}`; }
+  title();
+
+  ov.querySelectorAll('.labRow input').forEach(inp => inp.addEventListener('input', e => {
+    const i = +e.target.dataset.i; state.vals[i] = +e.target.value;
+    e.target.parentElement.querySelector('b').textContent = e.target.value;
+  }));
+  function seg(id, key) {
+    $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      state[key] = b.dataset.v;
+      $(id).querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    }));
+  }
+  seg('#labAgain', 'again'); seg('#labAct', 'action');
+
+  // Texto con el formato exacto pedido
+  function buildText() {
+    const n = state.cur.id.replace(/^P/i, ''), v = state.vals;
+    const com = ($('#labCom').value || '').replace(/\s+/g, ' ').trim() || '-';
+    return `P${n} R${state.cur.ronda}: Diversión ${v[0]}, Juice ${v[1]}, Controles ${v[2]}, Visual ${v[3]}, ` +
+      `Setting ${v[4]}, Originalidad ${v[5]}, Otra partida: ${state.again}. Comentario: ${com} → ${state.action}`;
+  }
+  window.labBuildText = buildText;
+
+  async function copy() {
+    const out = $('#labOut');
+    if (!state.again || !state.action) { out.textContent = '⚠️ Elige "¿Otra partida?" y una acción.'; return; }
+    const txt = buildText();
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    out.textContent = (ok ? '✅ Copiado. Pégalo en Duet: ' : '⚠️ No pude copiar; selecciónalo a mano: ') + txt;
+    window.labLastCopy = txt;
+    try { localStorage.setItem(`lab-puntuado-${state.cur.id}-R${state.cur.ronda}`, '1'); } catch (e) { /* sin almacenamiento local */ }
+    if (window.onLabCopied) window.onLabCopied(state.cur.id);
+  }
+  $('#labCopy').addEventListener('click', copy);
+
+  function open(o) {
+    if (o && opts) { const i = opts.findIndex(x => x.id === o.id && x.ronda === o.ronda); if (i >= 0) { $('#labSel').value = i; state.cur = opts[i]; title(); } }
+    ov.classList.add('on'); window.labPaused = true;
+    if (window.onLabPause) window.onLabPause(true);
+  }
+  function close() {
+    ov.classList.remove('on'); window.labPaused = false;
+    if (window.onLabPause) window.onLabPause(false);
+  }
+  window.LabPanel = { open, close, isOpen: () => ov.classList.contains('on') };
+  btn.addEventListener('click', e => { e.stopPropagation(); ov.classList.contains('on') ? close() : open(); btn.blur(); });
+  $('#labClose').addEventListener('click', close);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  ['mousedown', 'mouseup', 'click', 'pointerdown'].forEach(t => $('#labCard').addEventListener(t, e => e.stopPropagation()));
+  window.addEventListener('keydown', e => {
+    const typing = e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
+    if (typing && e.key !== 'Escape') { e.stopPropagation(); return; }
+    if (e.key === 'p' || e.key === 'P') { e.preventDefault(); ov.classList.contains('on') ? close() : open(); }
+    else if (e.key === 'Escape' && ov.classList.contains('on')) close();
+  }, true);
+})();
+
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ===================== Parámetros de ajuste =====================
+const P = {
+  physHz: 480, debrisEvery: 4,                 // física de bola a 480 Hz; escombros cada 4 pasos (120 Hz)
+  g: 20, ballR: 0.36, maxSpeed: 40, wallE: 0.5,
+  flipLen: 2.55, flipR1: 0.34, flipR2: 0.17, flipOmega: 28, flipRest: 0.45, flipUp: 0.5, flipE: 0.2,
+  plungerMin: 26, plungerMax: 38, chargeTime: 0.85,
+  cell: 0.62, floorH: 0.5,
+  breakSpeed: 6, breakExtra: 6, wideBreak: 9, buildE: 0.4, collapseAt: 0.4, spillChance: 0.5,
+  bumperR: 0.42, bumperKick: 15, slingKick: 6, slingMin: 8, slingCd: 1.2,
+  craneR: 2.1, craneOmega: 1.0, craneKick: 13, craneWeightR: 0.5,
+  debrisR: 0.19, debrisCreep: 1.0, debrisDamp: 2.6, debrisMax: 24, maxDebris: 110, recycleSpeed: 13, debrisChance: 0.6, debrisGrace: 0.3, truckClear: 6,
+  trenchZ: 9.75, drainZ: 10.9,
+  balls: 3, time: 150, ballSave: 6, nudgeV: 4.5, nudgeWindow: 3, nudgeMax: 3, tiltTime: 3,
+  winFrac: 0.9, stuckTime: 1.6,
+  camH: 20, camBack: 19, camFzHigh: 1.3, camFzLow: 2.3, tableTilt: 0.105, bloom: 0.55,
+  pts: { block: 100, recycle: 25, bumper: 50, crane: 100, sling: 10, building: 5000, comboCash: 50, timeBonus: 100, ballBonus: 2000 }
+};
+
+// Paleta fija del setting
+const PAL = { asphalt: '#23263a', sunset: '#ff8a3d', work: '#ffd23f', neon: '#2de2e6', brick: '#c8553d', cream: '#fff6e8', card: '#2f3350' };
+
+// ===================== Render básico =====================
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#8a4458', 45, 175);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 700);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), P.bloom, 0.45, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// Entorno para reflejos metálicos (bola, raíles)
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+// La mesa entera vive en un grupo inclinado (física en el plano local x,z)
+const table = new THREE.Group();
+table.rotation.x = P.tableTilt;
+scene.add(table);
+table.updateMatrixWorld(true);
+const _v = new THREE.Vector3();
+const L2W = (x, y, z, out = _v) => out.set(x, y, z).applyMatrix4(table.matrixWorld);
+
+// ===================== Texturas generadas =====================
+function canvasTex(w, h, draw, opt = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); draw(x, w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = opt.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  if (opt.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// Límites del suelo de la mesa (coordenadas locales)
+const F = { laneX: 6.6, arcCX: 0.6, arcCZ: -8, arcR: 6.6, gateZ: -5.5, plungerZ: 10.25, x0: -6.8, x1: 7.8, z0: -15.4, z1: 11.8 };
+
+// Definición de la manzana
+const BUILD_DEFS = [
+  { name: 'HOTEL', cx: -3.6, cz: -8.6, nx: 3, nz: 2, h: 7, color: '#c8553d', neon: '#2de2e6', scaffold: true },
+  { name: 'CINE', cx: 3.4, cz: -8.8, nx: 3, nz: 2, h: 6, color: '#e2b27c', neon: '#ff8a3d' },
+  { name: 'BAR', cx: -4.6, cz: -3.4, nx: 2, nz: 3, h: 5, color: '#4d8f96', neon: '#ffd23f', scaffold: true },
+  { name: 'PIZZA', cx: 4.6, cz: -3.0, nx: 2, nz: 3, h: 5, color: '#8a5a9a', neon: '#2de2e6' },
+  { name: 'CLUB', cx: -3.2, cz: 1.8, nx: 2, nz: 2, h: 4, color: '#d9a441', neon: '#ff8a3d' },
+  { name: '24H', cx: 3.2, cz: 2.0, nx: 2, nz: 2, h: 4, color: '#5a6aa8', neon: '#ffd23f' }
+];
+const CONE_POS = [[-1.0, -9.1], [1.0, -9.1], [0, -7.5]];
+const CRANE = { x: 0, z: -3.2 };
+
+// Asfalto con marcas viales, aceras y la zanja
+const floorTex = canvasTex(1024, 1908, (x, W, H) => {
+  const sx = W / (F.x1 - F.x0), sz = H / (F.z1 - F.z0);
+  const px = v => (v - F.x0) * sx, pz = v => (v - F.z0) * sz;
+  x.fillStyle = '#23263a'; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(255,246,232,0.045)' : 'rgba(0,0,0,0.12)'; x.fillRect(Math.random() * W, Math.random() * H, rand(1, 4), rand(1, 4)); }
+  // fuera del arco superior: acera oscura
+  x.fillStyle = '#1a1c2c'; x.beginPath(); x.rect(0, 0, W, pz(-8));
+  x.moveTo(px(7.2), pz(-8)); x.arc(px(F.arcCX), pz(F.arcCZ), F.arcR * sx, 0, Math.PI, true); x.fill('evenodd');
+  // calles: líneas amarillas discontinuas
+  x.strokeStyle = '#ffd23f'; x.lineWidth = 7; x.setLineDash([34, 26]);
+  x.beginPath(); x.moveTo(px(0), pz(-13.5)); x.lineTo(px(0), pz(-6.2)); x.moveTo(px(0), pz(-0.3)); x.lineTo(px(0), pz(5.4)); x.stroke();
+  x.beginPath(); x.moveTo(px(-5.6), pz(-6)); x.lineTo(px(5.6), pz(-6)); x.moveTo(px(-5.6), pz(-0.2)); x.lineTo(px(5.6), pz(-0.2)); x.stroke();
+  x.setLineDash([]);
+  // pasos de cebra
+  x.fillStyle = 'rgba(255,246,232,0.55)';
+  for (const [cx, cz] of [[-1.6, -6], [1.6, -6], [-1.6, -0.2], [1.6, -0.2]]) for (let k = -3; k <= 3; k++) x.fillRect(px(cx + k * 0.22) - 5, pz(cz) - 22, 10, 44);
+  // aceras bajo cada edificio
+  for (const d of BUILD_DEFS) {
+    const hw = d.nx * 0.31 + 0.4, hd = d.nz * 0.31 + 0.4;
+    x.fillStyle = '#3b3f5e'; x.fillRect(px(d.cx - hw), pz(d.cz - hd), hw * 2 * sx, hd * 2 * sz);
+    x.strokeStyle = '#6a6f99'; x.lineWidth = 5; x.strokeRect(px(d.cx - hw), pz(d.cz - hd), hw * 2 * sx, hd * 2 * sz);
+    x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 2;
+    for (let k = 1; k < 6; k++) { x.beginPath(); x.moveTo(px(d.cx - hw), pz(d.cz - hd) + k * hd * 2 * sz / 6); x.lineTo(px(d.cx + hw), pz(d.cz - hd) + k * hd * 2 * sz / 6); x.stroke(); }
+  }
+  // base de la grúa con borde de obra
+  const cb = 0.75; x.fillStyle = '#4a4d63'; x.fillRect(px(CRANE.x - cb), pz(CRANE.z - cb), cb * 2 * sx, cb * 2 * sz);
+  x.save(); x.beginPath(); x.rect(px(CRANE.x - cb), pz(CRANE.z - cb), cb * 2 * sx, cb * 2 * sz); x.clip();
+  for (let k = -12; k < 12; k++) { x.fillStyle = k % 2 ? '#ffd23f' : '#23263a'; x.beginPath(); const b0 = px(CRANE.x - cb) + k * 18; x.moveTo(b0, pz(CRANE.z - cb)); x.lineTo(b0 + 18, pz(CRANE.z - cb)); x.lineTo(b0 + 18 + 110, pz(CRANE.z + cb)); x.lineTo(b0 + 110, pz(CRANE.z + cb)); x.fill(); }
+  x.restore(); x.fillStyle = '#4a4d63'; x.fillRect(px(CRANE.x - cb + 0.14), pz(CRANE.z - cb + 0.14), (cb - 0.14) * 2 * sx, (cb - 0.14) * 2 * sz);
+  // alcantarillas
+  for (const [mx, mz] of [[-1.8, 3.2], [2.2, -11.2], [-2.0, -12.0], [1.6, 4.6]]) { x.fillStyle = '#15172a'; x.beginPath(); x.arc(px(mx), pz(mz), 22, 0, 7); x.fill(); x.strokeStyle = '#4a4d63'; x.lineWidth = 4; x.stroke(); }
+  // letrero pintado en el asfalto
+  x.save(); x.translate(px(0), pz(5.9)); x.fillStyle = 'rgba(255,210,63,0.3)'; x.font = '900 52px Arial Black, Impact, sans-serif'; x.textAlign = 'center'; x.fillText('ZONA DE DEMOLICIÓN', 0, 0); x.restore();
+  // flechas hacia arriba entre las aletas
+  x.fillStyle = 'rgba(45,226,230,0.35)';
+  for (let k = 0; k < 3; k++) { const yy = pz(7.4 - k * 0.55); x.beginPath(); x.moveTo(px(0), yy - 20); x.lineTo(px(0) + 26, yy + 10); x.lineTo(px(0) - 26, yy + 10); x.fill(); }
+  // carril del lanzador
+  x.fillStyle = '#181a2a'; x.fillRect(px(6), pz(F.gateZ), 1.2 * sx, (F.z1 - F.gateZ) * sz);
+  x.fillStyle = 'rgba(255,210,63,0.55)';
+  for (let k = 0; k < 9; k++) { const yy = pz(9 - k * 1.5); x.beginPath(); x.moveTo(px(6.6), yy - 18); x.lineTo(px(6.6) + 22, yy + 8); x.lineTo(px(6.6) + 10, yy + 8); x.lineTo(px(6.6), yy - 4); x.lineTo(px(6.6) - 10, yy + 8); x.lineTo(px(6.6) - 22, yy + 8); x.fill(); }
+  // zanja inferior
+  x.fillStyle = '#0d0e1a'; x.fillRect(px(-6), pz(P.trenchZ), 12 * sx, (F.z1 - P.trenchZ) * sz);
+  x.save(); x.beginPath(); x.rect(px(-6), pz(P.trenchZ) - 16, 12 * sx, 18); x.clip();
+  for (let k = 0; k < 60; k++) { x.fillStyle = k % 2 ? '#ffd23f' : '#23263a'; x.beginPath(); const b0 = px(-6) + k * 16; x.moveTo(b0, pz(P.trenchZ) - 16); x.lineTo(b0 + 16, pz(P.trenchZ) - 16); x.lineTo(b0 + 32, pz(P.trenchZ) + 2); x.lineTo(b0 + 16, pz(P.trenchZ) + 2); x.fill(); }
+  x.restore();
+  x.fillStyle = 'rgba(200,85,61,0.55)'; x.font = '900 40px Arial Black, Impact, sans-serif'; x.textAlign = 'center'; x.fillText('ZANJA', px(-4.2), pz(11.2)); x.fillText('ZANJA', px(4.2), pz(11.2));
+});
+
+// Fachada de bloque: ladrillo claro (se tiñe por instancia) con ventana
+const facadeTex = canvasTex(128, 128, x => {
+  x.fillStyle = '#efe6dc'; x.fillRect(0, 0, 128, 128);
+  x.strokeStyle = '#d6ccc0'; x.lineWidth = 2;
+  for (let r = 0; r < 16; r++) { x.beginPath(); x.moveTo(0, r * 8); x.lineTo(128, r * 8); x.stroke(); for (let c = 0; c < 8; c++) { const xx = c * 16 + (r % 2) * 8; x.beginPath(); x.moveTo(xx, r * 8); x.lineTo(xx, r * 8 + 8); x.stroke(); } }
+  x.fillStyle = '#cbbfb2'; x.fillRect(0, 0, 128, 9); x.fillRect(0, 119, 128, 9);
+  x.fillStyle = '#fffaf2'; x.fillRect(30, 26, 68, 72);
+  x.fillStyle = '#28304e'; x.fillRect(36, 32, 56, 60);
+  x.fillStyle = 'rgba(45,226,230,0.25)'; x.beginPath(); x.moveTo(36, 32); x.lineTo(62, 32); x.lineTo(36, 66); x.fill();
+  x.fillStyle = '#fffaf2'; x.fillRect(62, 32, 4, 60); x.fillRect(36, 58, 56, 4);
+  x.fillStyle = '#9b948c'; x.fillRect(0, 0, 8, 8); // zona de tejado (UV de las caras superiores)
+});
+const windowTex = canvasTex(128, 128, x => {
+  x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128);
+  const g = x.createLinearGradient(0, 32, 0, 92); g.addColorStop(0, '#ffcf8a'); g.addColorStop(1, '#ff9a3d');
+  x.fillStyle = g; x.fillRect(36, 32, 56, 60);
+  x.fillStyle = '#000'; x.fillRect(62, 32, 4, 60); x.fillRect(36, 58, 56, 4);
+});
+// Franjas de obra para vallas
+const hazardTex = canvasTex(128, 64, x => {
+  x.fillStyle = '#2f3350'; x.fillRect(0, 0, 128, 64);
+  for (let k = -2; k < 10; k++) { x.fillStyle = k % 2 ? '#ffd23f' : '#1b1d2c'; x.beginPath(); x.moveTo(k * 16, 0); x.lineTo(k * 16 + 16, 0); x.lineTo(k * 16 + 32, 22); x.lineTo(k * 16 + 16, 22); x.fill(); }
+  x.fillStyle = '#1b1d2c'; x.fillRect(0, 22, 128, 3);
+  x.fillStyle = '#3c4166'; for (let k = 0; k < 4; k++) x.fillRect(k * 32 + 2, 28, 28, 32);
+  x.fillStyle = '#8f93b8'; for (let k = 0; k < 4; k++) { x.fillRect(k * 32 + 5, 31, 3, 3); x.fillRect(k * 32 + 24, 56, 3, 3); }
+}, { repeat: true });
+// Ventanas lejanas del skyline
+const skylineTex = canvasTex(64, 128, x => {
+  x.fillStyle = '#000'; x.fillRect(0, 0, 64, 128);
+  for (let r = 0; r < 16; r++) for (let c = 0; c < 6; c++) if (Math.random() < 0.35) { x.fillStyle = Math.random() < 0.8 ? '#ffb35c' : '#2de2e6'; x.fillRect(4 + c * 10, 4 + r * 8, 5, 4); }
+});
+function signTex(text, color) {
+  return canvasTex(256, 96, x => {
+    x.clearRect(0, 0, 256, 96);
+    x.font = '900 64px Arial Black, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.shadowColor = color; x.shadowBlur = 18; x.strokeStyle = color; x.lineWidth = 6; x.strokeText(text, 128, 50);
+    x.shadowBlur = 6; x.fillStyle = '#fff6e8'; x.fillText(text, 128, 50);
+  });
+}
+const backboxTex = canvasTex(1024, 440, (x, W, H) => {
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1e1838'); g.addColorStop(0.55, '#7a3a6a'); g.addColorStop(1, '#ff8a3d');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(760, 300, 90, 0, 7); x.fill();
+  x.fillStyle = '#23263a';
+  let xx = 0; while (xx < W) { const bw = rand(40, 110), bh = rand(60, 200); x.fillRect(xx, H - bh, bw, bh); xx += bw + rand(-10, 12); }
+  x.fillStyle = '#ffb35c'; for (let i = 0; i < 260; i++) x.fillRect(rand(0, W), rand(H - 190, H - 10), 5, 6);
+  // bola de demolición dibujada
+  x.strokeStyle = '#1b1d2c'; x.lineWidth = 8; x.beginPath(); x.moveTo(150, 0); x.lineTo(210, 220); x.stroke();
+  const bg = x.createRadialGradient(195, 235, 10, 210, 250, 70); bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.3, '#b8c0d0'); bg.addColorStop(1, '#3a3f58');
+  x.fillStyle = bg; x.beginPath(); x.arc(212, 258, 62, 0, 7); x.fill();
+  x.font = '900 130px Arial Black, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.save(); x.translate(560, 150); x.rotate(-0.05);
+  x.lineWidth = 22; x.strokeStyle = '#23263a'; x.strokeText('DEMOLIBOLA', 0, 8);
+  x.lineWidth = 12; x.strokeStyle = '#c8553d'; x.strokeText('DEMOLIBOLA', 0, 0);
+  x.fillStyle = '#ffd23f'; x.fillText('DEMOLIBOLA', 0, 0); x.restore();
+  x.font = '900 34px Arial Black, Impact, sans-serif'; x.fillStyle = '#2de2e6'; x.textAlign = 'center'; x.fillText('DERRIBA · RECICLA · REPITE', 560, 265);
+  x.strokeStyle = '#ffd23f'; x.lineWidth = 10; x.strokeRect(5, 5, W - 10, H - 10);
+});
+
+// ===================== Cielo, luces y entorno =====================
+const SUN_DIR = new THREE.Vector3(-0.8, 0.42, -0.3).normalize();      // luz real (sombras largas)
+const SUN_VIS = new THREE.Vector3(-0.8, 0.16, -0.36).normalize();     // sol visible, más bajo
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: {
+    uTop: { value: new THREE.Color('#1e1838') }, uMid: { value: new THREE.Color('#7a3a6a') }, uHor: { value: new THREE.Color('#ff8a3d') },
+    uLow: { value: new THREE.Color('#3a2440') }, uSun: { value: new THREE.Color('#ffb070') }, uSunDir: { value: SUN_VIS }, uTime: { value: 0 }
+  },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    varying vec3 vDir; uniform vec3 uTop, uMid, uHor, uLow, uSun, uSunDir; uniform float uTime;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+    float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+    void main(){
+      vec3 d = normalize(vDir); float h = d.y;
+      vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.2, h));
+      col = mix(col, uTop, smoothstep(0.18, 0.75, h));
+      col = mix(col, uLow, smoothstep(0.0, -0.25, h));
+      float s = max(dot(d, uSunDir), 0.0);
+      col += uSun * (pow(s, 6.0) * 0.4 + pow(s, 48.0) * 1.0);
+      if (h > 0.0) {
+        vec2 uv = d.xz / (h + 0.12) * 1.3 + vec2(uTime * 0.012, 0.0);
+        float n = fbm(uv);
+        float c = smoothstep(0.5, 0.78, n) * smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(0.35, 0.8, h));
+        vec3 cc = mix(vec3(0.42, 0.14, 0.24), vec3(1.7, 0.75, 0.35), pow(s, 3.0));
+        col = mix(col, cc, c * 0.8);
+      }
+      col += uSun * smoothstep(0.9988, 0.9993, s) * 9.0;
+      gl_FragColor = vec4(col, 1.0);
+    }`
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 40, 20), skyMat);
+sky.frustumCulled = false;
+scene.add(sky);
+
+scene.add(new THREE.HemisphereLight('#ffb27a', '#2b2d4a', 0.75));
+const sun = new THREE.DirectionalLight('#ffb070', 3.0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 90 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+sun.shadow.camera.updateProjectionMatrix();
+const sunTarget = L2W(0.5, 0, -2, new THREE.Vector3());
+sun.target.position.copy(sunTarget);
+sun.position.copy(sunTarget).addScaledVector(SUN_DIR, 45);
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight('#2de2e6', 0.7);
+fill.position.set(8, 10, 14);
+scene.add(fill);
+
+// Suelo lejano y skyline de la ciudad (siluetas con ventanas)
+const ground = new THREE.Mesh(new THREE.CircleGeometry(260, 48), new THREE.MeshStandardMaterial({ color: '#1a1b2c', roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -2.2;
+scene.add(ground);
+{
+  const n = 110;
+  const sky2 = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#2a2c48', roughness: 0.9, emissive: '#ffb35c', emissiveMap: skylineTex, emissiveIntensity: 0.9 }), n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand(-0.02, 0.02), r = rand(70, 140), w = rand(5, 12), h = rand(8, 40);
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + Math.PI / 2);
+    m.compose(new THREE.Vector3(Math.cos(a) * r, h / 2 - 2.2, Math.sin(a) * r - 4), q, new THREE.Vector3(w, h, w * 0.8));
+    sky2.setMatrixAt(i, m); sky2.setColorAt(i, c.setHSL(0.68 + rand(-0.05, 0.05), 0.3, rand(0.12, 0.22)));
+  }
+  scene.add(sky2);
+}
+
+// ===================== Mesa: suelo, mueble, cristal trasero =====================
+const floorW = F.x1 - F.x0, floorL = F.z1 - F.z0;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorW, floorL), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92, metalness: 0.0 }));
+floor.rotation.x = -Math.PI / 2;
+floor.position.set((F.x0 + F.x1) / 2, 0, (F.z0 + F.z1) / 2);
+floor.receiveShadow = true;
+table.add(floor);
+const cabinet = new THREE.Mesh(new THREE.BoxGeometry(floorW + 0.6, 1.2, floorL + 0.6), new THREE.MeshStandardMaterial({ color: '#1b1d30', roughness: 0.55, metalness: 0.2 }));
+cabinet.position.set(floor.position.x, -0.61, floor.position.z);
+cabinet.receiveShadow = true;
+table.add(cabinet);
+const chromeMat = new THREE.MeshStandardMaterial({ color: '#e8ecf4', metalness: 1, roughness: 0.16, envMap: envTex, envMapIntensity: 1.2 });
+for (const sx of [F.x0 - 0.3, F.x1 + 0.3]) {
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, floorL + 0.6), chromeMat);
+  trim.position.set(sx, 0.02, floor.position.z); table.add(trim);
+}
+// Caja trasera con el título iluminado
+const backbox = new THREE.Group();
+const bbScreen = new THREE.Mesh(new THREE.PlaneGeometry(13, 5.6), new THREE.MeshStandardMaterial({ map: backboxTex, emissiveMap: backboxTex, emissive: '#ffffff', emissiveIntensity: 0.85, roughness: 0.4 }));
+bbScreen.position.set(0, 3.6, 0.36);
+const bbBox = new THREE.Mesh(new THREE.BoxGeometry(14.2, 7, 0.6), new THREE.MeshStandardMaterial({ color: '#1b1d30', roughness: 0.5, metalness: 0.3 }));
+bbBox.position.set(0, 3.5, 0);
+backbox.add(bbBox, bbScreen);
+backbox.position.set(0.5, 0, F.z0 - 0.4);
+table.add(backbox);
+
+// ===================== Paredes (segmentos de colisión) =====================
+const SEGS = [];
+function addSeg(ax, az, bx, bz, o = {}) {
+  const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+  SEGS.push(Object.assign({ ax, az, bx, bz, dx, dz, len, len2: len * len, kick: 0, gate: false, kind: 'wall', nx: dz / len, nz: -dx / len, fl: 0, cd: 0, mesh: null }, o));
+}
+addSeg(-6, 4.8, -6, -8, { kind: 'fence' });
+{
+  const N = 28;
+  for (let i = 0; i < N; i++) {
+    const a0 = Math.PI + Math.PI * i / N, a1 = Math.PI + Math.PI * (i + 1) / N;
+    addSeg(F.arcCX + Math.cos(a0) * F.arcR, F.arcCZ + Math.sin(a0) * F.arcR, F.arcCX + Math.cos(a1) * F.arcR, F.arcCZ + Math.sin(a1) * F.arcR, { kind: 'fence' });
+  }
+}
+addSeg(7.2, -8, 7.2, 11.4, { kind: 'fence' });
+addSeg(6, F.gateZ, 6, 10.7, { kind: 'rail' });
+addSeg(6, F.gateZ, 7.2, F.gateZ - 0.8, { kind: 'gate', gate: true });   // compuerta inclinada: solo deja subir
+addSeg(6, F.plungerZ, 7.2, F.plungerZ, { kind: 'plunger' });
+addSeg(-6, 4.8, -3.3, 7.75, { kind: 'sling', kick: P.slingKick });
+addSeg(3.3, 7.75, 6, 4.8, { kind: 'sling', kick: P.slingKick });
+// cierre guía-aleta solo para la bola (los escombros se cuelan hacia la zanja)
+addSeg(-3.3, 7.75, -2.9, 8.2, { kind: 'hidden', ballOnly: true });
+addSeg(3.3, 7.75, 2.9, 8.2, { kind: 'hidden', ballOnly: true });
+for (const s of SEGS) if (s.gate && s.nz > 0) { s.nx = -s.nx; s.nz = -s.nz; } // normal de la compuerta hacia arriba (-z)
+
+// Visual de paredes: valla de obra + raíl cromado; guías con goma de neón
+const fenceMat = new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.7, metalness: 0.1 });
+const railBodyMat = new THREE.MeshStandardMaterial({ color: '#2f3350', roughness: 0.4, metalness: 0.6, envMap: envTex, envMapIntensity: 0.5 });
+for (const s of SEGS) {
+  if (s.kind === 'plunger' || s.kind === 'hidden') continue;
+  const g = new THREE.Group();
+  const ang = -Math.atan2(s.dz, s.dx);
+  g.position.set((s.ax + s.bx) / 2, 0, (s.az + s.bz) / 2); g.rotation.y = ang;
+  const len = s.len + 0.12;
+  if (s.kind === 'fence') {
+    const geo = new THREE.BoxGeometry(len, 0.62, 0.16);
+    const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len * 0.9);
+    const m = new THREE.Mesh(geo, fenceMat); m.position.y = 0.31; m.castShadow = true; m.receiveShadow = true; g.add(m);
+  } else if (s.kind === 'gate') {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, 0.08), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffd23f', emissiveIntensity: 0.6 }));
+    m.position.y = 0.5; g.add(m);
+  } else {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.45, 0.14), railBodyMat); m.position.y = 0.22; m.castShadow = true; g.add(m);
+    if (s.kind === 'sling') {
+      const mat = new THREE.MeshStandardMaterial({ color: '#2de2e6', emissive: '#2de2e6', emissiveIntensity: 0.9, roughness: 0.3 });
+      const rub = new THREE.Mesh(new THREE.BoxGeometry(len * 0.9, 0.2, 0.06), mat); rub.position.set(0, 0.25, s.kind === 'sling' ? -0.1 : 0);
+      g.add(rub); s.mesh = rub;
+    }
+  }
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, len, 10), chromeMat);
+  rail.rotation.z = Math.PI / 2; rail.position.y = s.kind === 'fence' ? 0.66 : 0.48; g.add(rail);
+  table.add(g);
+}
+// Lanzador (émbolo) y luces de carga del carril
+const plunger = new THREE.Group();
+{
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.4, 10), chromeMat); rod.rotation.x = Math.PI / 2; rod.position.z = 0.7;
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 20), new THREE.MeshStandardMaterial({ color: '#c8553d', roughness: 0.4 })); head.rotation.x = Math.PI / 2;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.3, emissive: '#ff8a3d', emissiveIntensity: 0.3 })); knob.position.z = 1.45;
+  plunger.add(rod, head, knob); plunger.position.set(F.laneX, 0.3, F.plungerZ + 0.09);
+  table.add(plunger);
+}
+const laneLights = [];
+for (let k = 0; k < 7; k++) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.18), new THREE.MeshStandardMaterial({ color: '#23263a', emissive: '#ffd23f', emissiveIntensity: 0 }));
+  m.position.set(F.laneX, 0.02, 8.6 - k * 1.6); table.add(m); laneLights.push(m);
+}
+// Franja de aviso de la zanja
+const trenchStrip = new THREE.Mesh(new THREE.BoxGeometry(12, 0.06, 0.12), new THREE.MeshStandardMaterial({ color: '#23263a', emissive: '#ff8a3d', emissiveIntensity: 0.3 }));
+trenchStrip.position.set(0, 0.03, P.trenchZ - 0.1); table.add(trenchStrip);
+
+// ===================== Aletas =====================
+function flipperGeo() {
+  const L = P.flipLen, r1 = P.flipR1, r2 = P.flipR2;
+  const al = Math.PI / 2 - Math.asin((r1 - r2) / L);
+  const s = new THREE.Shape();
+  s.moveTo(r1 * Math.cos(al), r1 * Math.sin(al));
+  s.lineTo(L + r2 * Math.cos(al), r2 * Math.sin(al));
+  s.absarc(L, 0, r2, al, -al, true);
+  s.lineTo(r1 * Math.cos(-al), r1 * Math.sin(-al));
+  s.absarc(0, 0, r1, -al, al, true);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2, curveSegments: 18 });
+  g.rotateX(Math.PI / 2); g.translate(0, 0.36, 0);
+  return g;
+}
+const flipGeo = flipperGeo();
+const flippers = [
+  { side: -1, px: -2.9, pz: 8.2, rest: P.flipRest, up: -P.flipUp },
+  { side: 1, px: 2.9, pz: 8.2, rest: Math.PI - P.flipRest, up: Math.PI + P.flipUp }
+];
+for (const f of flippers) {
+  f.a = f.rest; f.w = 0; f.pressed = false; f.sq = 0; f.glow = 0;
+  const capMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.35, metalness: 0.1, emissive: '#ffd23f', emissiveIntensity: 0.05 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: '#1b1d2c', roughness: 0.6, emissive: '#2de2e6', emissiveIntensity: 0.35 });
+  f.mesh = new THREE.Mesh(flipGeo, [capMat, sideMat]);
+  f.mesh.castShadow = true; f.capMat = capMat; f.sideMat = sideMat;
+  f.mesh.position.set(f.px, 0, f.pz);
+  const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), chromeMat); bolt.position.y = 0.42; f.mesh.add(bolt);
+  table.add(f.mesh);
+}
+
+// ===================== Conos (bumpers) =====================
+const cones = CONE_POS.map(([x, z]) => {
+  const g = new THREE.Group(); g.position.set(x, 0, z);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 0.78), new THREE.MeshStandardMaterial({ color: '#1b1d2c', roughness: 0.8 })); base.position.y = 0.04;
+  const coneMat = new THREE.MeshStandardMaterial({ color: '#ff8a3d', roughness: 0.45, emissive: '#ff5a1d', emissiveIntensity: 0.15 });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.0, 24), coneMat); body.position.y = 0.58;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.215, 0.17, 24, 1, true), new THREE.MeshStandardMaterial({ color: '#fff6e8', roughness: 0.3, emissive: '#fff6e8', emissiveIntensity: 0.15 })); band.position.y = 0.5;
+  const lampMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffd23f', emissiveIntensity: 1.2 });
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), lampMat); lamp.position.y = 1.1;
+  const sq = new THREE.Group(); sq.add(body, band, lamp);
+  body.castShadow = true;
+  g.add(base, sq); table.add(g);
+  return { x, z, g: sq, coneMat, lampMat, sq: 0, fl: 0, ph: Math.random() * 6 };
+});
+
+// ===================== Grúa giratoria =====================
+const crane = { x: CRANE.x, z: CRANE.z, a: 0, fl: 0 };
+const craneYellow = new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.5, metalness: 0.3 });
+{
+  const g = new THREE.Group(); g.position.set(crane.x, 0, crane.z);
+  const H = 7.0, hw = 0.22, bars = [];
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) bars.push([sx * hw, H / 2, sz * hw, 0.07, H, 0.07]);
+  for (let y = 0.6; y < H; y += 0.75) { bars.push([0, y, -hw, hw * 2, 0.05, 0.05], [0, y, hw, hw * 2, 0.05, 0.05], [-hw, y, 0, 0.05, 0.05, hw * 2], [hw, y, 0, 0.05, 0.05, hw * 2]); }
+  const lat = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), craneYellow, bars.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  bars.forEach((b, i) => lat.setMatrixAt(i, m.compose(new THREE.Vector3(b[0], b[1], b[2]), q, new THREE.Vector3(b[3], b[4], b[5]))));
+  lat.castShadow = true; g.add(lat);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.9), new THREE.MeshStandardMaterial({ color: '#4a4d63', roughness: 0.9 })); base.position.y = 0.15; g.add(base);
+  const rot = new THREE.Group(); rot.position.y = H;
+  const jib = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.24, 0.24), craneYellow); jib.position.x = 1.55; jib.castShadow = true;
+  const cjib = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.2, 0.22), craneYellow); cjib.position.x = -1.15;
+  const cw = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: '#8a8da3', roughness: 0.9 })); cw.position.set(-1.75, -0.25, 0); cw.castShadow = true;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.42), new THREE.MeshStandardMaterial({ color: '#fff6e8', roughness: 0.4, emissive: '#2de2e6', emissiveIntensity: 0.25 })); cab.position.set(0.25, -0.38, 0.34);
+  const mast = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.9, 4), craneYellow); mast.position.y = 0.55;
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff8a3d').multiplyScalar(3) })); beacon.position.set(3.65, 0.2, 0);
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, H - 1.05, 6), new THREE.MeshStandardMaterial({ color: '#1b1d2c' }));
+  cable.position.set(P.craneR, -(H - 1.05) / 2, 0);
+  const weight = new THREE.Group(); weight.position.set(P.craneR, -H + 0.5, 0);
+  const wMat = new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.6, emissive: '#ffd23f', emissiveIntensity: 0 });
+  const wBox = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.6, 0.78), wMat); wBox.castShadow = true;
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 8, 16), chromeMat); hook.position.y = 0.42;
+  weight.add(wBox, hook);
+  rot.add(jib, cjib, cw, cab, mast, beacon, cable, weight);
+  g.add(rot); table.add(g);
+  crane.rot = rot; crane.weight = weight; crane.wMat = wMat; crane.beacon = beacon;
+}
+
+// ===================== Edificios (bloques instanciados) =====================
+const MAXB = 220;
+const blockGeo = new THREE.BoxGeometry(P.cell * 0.97, P.floorH * 0.97, P.cell * 0.97);
+{ // caras superior e inferior: UV al color de tejado
+  const uv = blockGeo.attributes.uv;
+  for (let i = 8; i < 16; i++) uv.setXY(i, 0.03, 0.975);
+}
+const blockMats = [
+  new THREE.MeshStandardMaterial({ map: facadeTex, emissiveMap: windowTex, emissive: '#ffb55a', emissiveIntensity: 1.6, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.8 })
+];
+const blockMeshes = blockMats.map(mat => {
+  const m = new THREE.InstancedMesh(blockGeo, mat, MAXB);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+  const c = new THREE.Color(); for (let i = 0; i < MAXB; i++) m.setColorAt(i, c.set(1, 1, 1));
+  table.add(m); return m;
+});
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Color(), _e = new THREE.Euler();
+
+const buildings = BUILD_DEFS.map(def => {
+  const bd = Object.assign({}, def, { cols: [], grid: [], color: new THREE.Color(def.color).getHex() });
+  bd.x0 = def.cx - def.nx * P.cell / 2; bd.x1 = def.cx + def.nx * P.cell / 2;
+  bd.z0 = def.cz - def.nz * P.cell / 2; bd.z1 = def.cz + def.nz * P.cell / 2;
+  // cartel de neón en el tejado
+  const sign = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.06), new THREE.MeshStandardMaterial({ color: '#1b1d2c', roughness: 0.6 }));
+  const neonMat = new THREE.MeshBasicMaterial({ map: signTex(def.name, def.neon), transparent: true, depthWrite: false });
+  neonMat.color.setScalar(2.4);
+  const neon = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.56), neonMat); neon.position.z = 0.04;
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.3, 0.04), new THREE.MeshStandardMaterial({ color: '#3a3f58' })); legs.position.y = -0.4;
+  sign.add(board, neon, legs); board.castShadow = true;
+  table.add(sign);
+  // depósito de agua
+  const tank = new THREE.Group();
+  const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 12), new THREE.MeshStandardMaterial({ color: '#7a4a32', roughness: 0.8 })); tb.position.y = 0.28;
+  const tr = new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.18, 12), new THREE.MeshStandardMaterial({ color: '#3a3f58', roughness: 0.6 })); tr.position.y = 0.54;
+  const tl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 4), new THREE.MeshStandardMaterial({ color: '#2f3350' })); tl.position.y = 0.06;
+  tank.add(tb, tr, tl); tb.castShadow = true; table.add(tank);
+  bd.sign = sign; bd.neonMat = neonMat; bd.tank = tank;
+  // andamio en la fachada frontal
+  if (def.scaffold) {
+    const sc = new THREE.Group(), H = def.h * P.floorH;
+    const pm = new THREE.MeshStandardMaterial({ color: '#b8bdd0', metalness: 0.8, roughness: 0.35, envMap: envTex, envMapIntensity: 0.6 });
+    const wm = new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.7 });
+    const w = def.nx * P.cell + 0.2;
+    for (let k = 0; k <= def.nx; k++) { const pole = new THREE.Mesh(new THREE.BoxGeometry(0.04, H, 0.04), pm); pole.position.set(-w / 2 + k * w / def.nx, H / 2, 0); sc.add(pole); }
+    for (let y = P.floorH * 2; y < H; y += P.floorH * 2) { const plank = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, 0.16), wm); plank.position.set(0, y, 0); sc.add(plank); const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, 0.03), pm); bar.position.set(0, y + 0.3, 0.06); sc.add(bar); }
+    sc.position.set(def.cx, 0, bd.z1 + 0.14); sc.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    table.add(sc); bd.scaffold = sc;
+  }
+  return bd;
+});
+const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const getCol = (bd, ix, iz) => (ix < 0 || iz < 0 || ix >= bd.nx || iz >= bd.nz) ? null : bd.grid[ix * bd.nz + iz];
+
+function buildCity() {
+  const used = [0, 0]; let total = 0;
+  for (const bd of buildings) {
+    bd.cols = []; bd.grid = []; bd.down = false; bd.remaining = 0; bd.cool = 0; bd.wobble = 0; bd.anim = true; bd.signFall = -1; bd.top = 0;
+    for (let ix = 0; ix < bd.nx; ix++) for (let iz = 0; iz < bd.nz; iz++) {
+      const x = bd.cx + (ix - (bd.nx - 1) / 2) * P.cell, z = bd.cz + (iz - (bd.nz - 1) / 2) * P.cell;
+      let h = bd.h; if (Math.random() < 0.35) h--; if ((ix === 0 || ix === bd.nx - 1) && Math.random() < 0.3) h--; h = Math.max(2, h);
+      const col = { ix, iz, x, z, blocks: [], yOff: 0, vy: 0, shake: 0, fl: 0 };
+      for (let f = 0; f < h; f++) {
+        const m = (f === 0 || Math.random() < 0.45) ? 0 : 1, i = used[m]++;
+        _c.setHex(bd.color).offsetHSL(rand(-0.01, 0.01), 0, rand(-0.05, 0.05));
+        const blk = { m, i, c: _c.getHex() };
+        blockMeshes[m].setColorAt(i, _c);
+        col.blocks.push(blk);
+      }
+      bd.cols.push(col); bd.grid[ix * bd.nz + iz] = col; bd.remaining += h;
+    }
+    bd.initial = bd.remaining; total += bd.remaining;
+    bd.sign.visible = true; bd.tank.visible = true; bd.sign.rotation.set(-0.3, 0, 0);
+    bd.sign.position.set(bd.cx, 4, bd.z1 - 0.12);
+    bd.tank.position.set(bd.cx + (bd.nx - 1) * 0.31 * 0.8, 4, bd.z0 + 0.3);
+    if (bd.scaffold) { bd.scaffold.visible = true; bd.scaffold.rotation.set(0, 0, 0); }
+  }
+  for (let k = 0; k < 2; k++) {
+    for (let i = used[k]; i < MAXB; i++) blockMeshes[k].setMatrixAt(i, ZERO);
+    blockMeshes[k].count = MAXB; blockMeshes[k].instanceColor.needsUpdate = true;
+  }
+  return total;
+}
+function hideBlock(blk) { blockMeshes[blk.m].setMatrixAt(blk.i, ZERO); blockMeshes[blk.m].instanceMatrix.needsUpdate = true; }
+
+// ===================== Bola =====================
+const ball = { x: F.laneX, z: F.plungerZ - P.ballR, vx: 0, vz: 0, sq: 0, sqx: 1, sqz: 0, slowDone: false };
+const ballRoot = new THREE.Group(), ballSquash = new THREE.Group();
+const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(P.ballR, 36, 24), new THREE.MeshStandardMaterial({ color: '#d6dbe6', metalness: 1, roughness: 0.12, envMap: envTex, envMapIntensity: 1.5 }));
+ballMesh.castShadow = true;
+const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.035, 8, 18), new THREE.MeshStandardMaterial({ color: '#3a3f58', metalness: 0.9, roughness: 0.3, envMap: envTex }));
+shackle.position.y = P.ballR + 0.06;
+ballSquash.add(ballMesh, shackle); ballRoot.add(ballSquash); table.add(ballRoot);
+const ballLight = new THREE.PointLight('#2de2e6', 6, 4.5, 2);
+ballLight.position.y = 0.8; ballRoot.add(ballLight);
+const rollQ = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _axis = new THREE.Vector3();
+
+// ===================== Partículas (instanciadas) =====================
+function makePool(geo, mat, n) {
+  const mesh = new THREE.InstancedMesh(geo, mat, n);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false;
+  const c = new THREE.Color(1, 1, 1); for (let i = 0; i < n; i++) mesh.setColorAt(i, c);
+  mesh.count = 0; table.add(mesh);
+  return { mesh, list: [], n };
+}
+const chunks = makePool(new THREE.BoxGeometry(1, 0.7, 1), new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.9 }), 520);
+chunks.mesh.castShadow = true;
+const dusts = makePool(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.5, depthWrite: false }), 280);
+const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+const sparks = makePool(new THREE.BoxGeometry(1, 1, 1), sparkMat, 200);
+const debrisMesh = (() => {
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.26, 0.32), new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.85 }), P.maxDebris);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.frustumCulled = false;
+  const c = new THREE.Color(); for (let i = 0; i < P.maxDebris; i++) m.setColorAt(i, c.set(1, 1, 1));
+  m.count = 0; table.add(m); return m;
+})();
+const pileMesh = (() => {
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.3, 0.36), new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.9, color: '#b0a090' }), P.debrisMax);
+  m.frustumCulled = false; m.count = 0; table.add(m);
+  // posiciones del montón en la zanja: del centro hacia fuera
+  const slots = [];
+  for (let i = 0; i < P.debrisMax; i++) { const row = Math.floor(i / 10), k = i % 10, side = k % 2 ? 1 : -1, off = Math.floor(k / 2) * 1.15 + 0.4; slots.push([side * off + rand(-0.15, 0.15), 0.12 + row * 0.22, 10.35 + (row % 2) * 0.45 + rand(-0.1, 0.1), rand(0, 3)]); }
+  slots.forEach((s, i) => m.setMatrixAt(i, _m4.compose(_p.set(s[0], s[1], s[2]), _q.setFromEuler(_e.set(0, s[3], 0)), _s.set(1, 1, 1))));
+  return m;
+})();
+let debris = [];
+
+function spawnChunk(x, y, z, vx, vy, vz, color, s, life) {
+  if (chunks.list.length >= chunks.n) chunks.list.shift();
+  chunks.list.push({ x, y, z, vx, vy, vz, rx: rand(0, 6), ry: rand(0, 6), wx: rand(-14, 14), wy: rand(-14, 14), s, life, max: life, c: color });
+}
+function spawnDust(x, y, z, vx, vy, vz, s0, s1, life, color = 0xd9c4a6) {
+  if (dusts.list.length >= dusts.n) dusts.list.shift();
+  dusts.list.push({ x, y, z, vx, vy, vz, s0, s1, life, max: life, c: color, r: rand(0, 6) });
+}
+function spawnSpark(x, y, z, vx, vy, vz, life, s, color = 0xffd23f) {
+  if (sparks.list.length >= sparks.n) sparks.list.shift();
+  sparks.list.push({ x, y, z, vx, vy, vz, life, max: life, s, c: color });
+}
+function burstBricks(x, y, z, nx, nz, color, n, pow) {
+  for (let i = 0; i < n; i++) {
+    const sp = rand(2, 5 + 6 * pow);
+    spawnChunk(x + rand(-0.2, 0.2), y + rand(0, 0.25), z + rand(-0.2, 0.2), nx * sp + rand(-2.5, 2.5), rand(2.5, 6 + 4 * pow), nz * sp + rand(-2.5, 2.5), color, rand(0.08, 0.2), rand(0.6, 1.1));
+  }
+}
+function burstDust(x, y, z, n, size = 1, color = 0xd9c4a6) {
+  for (let i = 0; i < n; i++) spawnDust(x + rand(-0.3, 0.3), y + rand(0, 0.3), z + rand(-0.3, 0.3), rand(-1.4, 1.4), rand(0.4, 1.6), rand(-1.4, 1.4), 0.12 * size, rand(0.35, 0.7) * size, rand(0.6, 1.2), color);
+}
+function burstSparks(x, y, z, n, sp = 6, color = 0xffd23f) {
+  for (let i = 0; i < n; i++) { const a = rand(0, 6.283); spawnSpark(x, y, z, Math.cos(a) * rand(1, sp), rand(1, sp * 0.7), Math.sin(a) * rand(1, sp), rand(0.2, 0.45), rand(0.04, 0.08), color); }
+}
+
+// ===================== Sonido =====================
+const S = {
+  flip() { SFX.noise(0.035, 0.55, 3500, 'highpass'); SFX.tone(SFX.vary(230), 90, 0.06, 'square', 0.16); },
+  flipDown() { SFX.noise(0.025, 0.18, 1800, 'highpass'); },
+  wall(v) { SFX.tone(SFX.vary(300), 190, 0.05, 'triangle', clamp(v / 40, 0.04, 0.2)); },
+  thud(v) { SFX.tone(SFX.vary(110), 60, 0.08, 'sine', clamp(v / 12, 0.08, 0.3)); },
+  crunch(pow) { SFX.noise(0.22 + 0.2 * pow, 0.55 + 0.3 * pow, 700 + pow * 700); SFX.tone(SFX.vary(120), 38, 0.18 + 0.15 * pow, 'square', 0.28); SFX.noise(0.07, 0.3, 4200, 'highpass', 0.01); },
+  combo(c) { const f = 392 * Math.pow(2, Math.min(c, 24) / 12); SFX.tone(f, f * 1.01, 0.12, 'triangle', 0.16, 0.02); },
+  recycle() { SFX.noise(0.1, 0.35, 2600, 'bandpass'); SFX.tone(SFX.vary(900), 500, 0.06, 'square', 0.06); },
+  bumper() { SFX.tone(SFX.vary(640), 300, 0.12, 'square', 0.2); SFX.noise(0.05, 0.3, 2200, 'highpass'); },
+  sling() { SFX.tone(SFX.vary(480), 820, 0.08, 'square', 0.16); },
+  crane() { SFX.tone(1400, 1350, 0.4, 'triangle', 0.14); SFX.tone(90, 50, 0.3, 'sawtooth', 0.28); SFX.noise(0.12, 0.4, 900); },
+  collapse() { SFX.noise(1.6, 0.9, 380); SFX.noise(0.5, 0.6, 1500, 'lowpass', 0.05); SFX.tone(170, 30, 1.4, 'sawtooth', 0.4); [523, 659, 784, 1047].forEach((f, i) => SFX.tone(f, f, 0.2, 'square', 0.13, 0.4 + i * 0.09)); },
+  trench() { SFX.tone(150, 95, 0.12, 'square', 0.16); SFX.noise(0.1, 0.25, 500); },
+  warn() { SFX.tone(880, 880, 0.1, 'square', 0.14); SFX.tone(660, 660, 0.1, 'square', 0.14, 0.14); },
+  charge(c) { SFX.tone(200 + c * 600, 210 + c * 600, 0.04, 'square', 0.06); },
+  launch(c) { SFX.noise(0.25, 0.5, 900); SFX.tone(150, 600 + c * 400, 0.25, 'sawtooth', 0.18); },
+  nudge() { SFX.noise(0.18, 0.75, 180); SFX.tone(70, 40, 0.15, 'sine', 0.5); },
+  tilt() { SFX.tone(110, 105, 0.8, 'square', 0.25); SFX.tone(117, 110, 0.8, 'square', 0.18); },
+  lose() { SFX.tone(420, 55, 1.1, 'sawtooth', 0.3); SFX.noise(0.7, 0.4, 300); },
+  save() { [784, 988, 1175].forEach((f, i) => SFX.tone(f, f, 0.1, 'triangle', 0.15, i * 0.07)); },
+  start() { [392, 523, 659, 784].forEach((f, i) => SFX.tone(f, f * 1.01, 0.14, 'square', 0.13, i * 0.08)); },
+  win() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => SFX.tone(f, f, 0.22, 'square', 0.14, i * 0.11)); },
+  truck() { SFX.tone(80, 120, 0.5, 'sawtooth', 0.2); SFX.tone(660, 660, 0.12, 'square', 0.1, 0.3); SFX.tone(660, 660, 0.12, 'square', 0.1, 0.55); }
+};
+// Música: bajo en 8ºs (150 BPM) + acordes, más intensa con poco tiempo
+const MUS = { t: 0, step: 0 };
+const ROOTS = [110, 87.31, 98, 82.41];
+const BASS = [1, 1, 2, 1, 1.5, 1, 2, 1.5];
+function music(raw) {
+  if (!SFX.ctx || G.mode !== 'play') return;
+  MUS.t += raw;
+  while (MUS.t >= 0.2) {
+    MUS.t -= 0.2;
+    const st = MUS.step++, bar = Math.floor(st / 8) % 4, root = ROOTS[bar];
+    SFX.tone(root * BASS[st % 8], root * BASS[st % 8], 0.15, 'triangle', 0.09);
+    if (st % 4 === 0) SFX.tone(120, 40, 0.12, 'sine', 0.22);
+    if (st % 8 === 4) SFX.noise(0.08, 0.12, 1800, 'bandpass');
+    if (G.time < 45 && st % 2 === 1) SFX.noise(0.03, 0.06, 7000, 'highpass');
+    if (st % 8 === 0) { SFX.pad(root * 2, 1.6, 0.03); SFX.pad(root * 2.52, 1.6, 0.022); SFX.pad(root * 3, 1.6, 0.022); }
+  }
+}
+
+// ===================== HUD =====================
+const hud = document.getElementById('hud');
+hud.innerHTML = `
+  <div id="top">
+    <div class="box o" id="hScore"><small>PUNTOS</small><b>0</b></div>
+    <div class="box o" id="hTime"><small>TIEMPO</small><b>2:30</b></div>
+    <div class="box o" id="hBalls"><small>BOLAS</small><b>●●●</b></div>
+  </div>
+  <div id="hBuild" class="o">EN PIE <b>6</b> · DEMOLIDO <b>0%</b></div>
+  <div id="hDebris"><div class="lbl o">ESCOMBRO</div><div class="bar"><i></i></div></div>
+  <div id="hCombo" class="o"></div>
+  <div id="hMsg" class="o"></div>
+  <div id="hHint" class="o"></div>
+  <div id="ftl"></div>
+  <div id="title" class="screen">
+    <h1 class="o">DEMOLIBOLA</h1>
+    <div class="pitch o">Pinball de demolición: tu bola de acero derriba una manzana en maqueta bloque a bloque.<br>Recicla los escombros antes de que llenen la zanja.</div>
+    <div class="keys">
+      <span>Aleta izquierda</span><span><kbd>Z</kbd> <kbd>←</kbd> o clic izquierdo</span>
+      <span>Aleta derecha</span><span><kbd>M</kbd> <kbd>→</kbd> o clic derecho</span>
+      <span>Lanzar</span><span>mantén <kbd>ESPACIO</kbd> y suelta</span>
+      <span>Empujón</span><span><kbd>ESPACIO</kbd> en juego (3 seguidos = TILT)</span>
+      <span>Reiniciar · Puntuar</span><span><kbd>R</kbd> · <kbd>P</kbd></span>
+    </div>
+    <div class="go o">Clic o ESPACIO para empezar</div>
+  </div>
+  <div id="end" class="screen hide">
+    <h1 class="o" id="endTitle">OBRA TERMINADA</h1>
+    <div class="why o" id="endWhy"></div>
+    <div class="score o" id="endScore">0</div>
+    <div class="stats o" id="endStats"></div>
+    <div class="go o">R para reintentar</div>
+  </div>`;
+const $ = id => document.getElementById(id);
+const H = { score: $('hScore').lastElementChild, time: $('hTime').lastElementChild, timeBox: $('hTime'), balls: $('hBalls').lastElementChild, build: $('hBuild'), debris: $('hDebris'), debrisFill: $('hDebris').querySelector('i'), combo: $('hCombo'), msg: $('hMsg'), hint: $('hHint'), ftl: $('ftl'), title: $('title'), end: $('end') };
+const HC = {};
+function setText(key, el, txt) { if (HC[key] !== txt) { HC[key] = txt; el.innerHTML = txt; } }
+function showMsg(main, sub = '', color = '#ffd23f', dur = 1.6) {
+  H.msg.innerHTML = `<div style="color:${color}">${main}</div>${sub ? `<div class="sub">${sub}</div>` : ''}`;
+  H.msg.classList.remove('pop'); void H.msg.offsetWidth; H.msg.style.animationDuration = dur + 's'; H.msg.classList.add('pop');
+}
+const FT = [];
+function floatText(x, y, z, text, color = '#ffd23f', size = 26, life = 0.9) {
+  const el = document.createElement('div'); el.className = 'ft o'; el.textContent = text; el.style.color = color; el.style.fontSize = size + 'px';
+  H.ftl.appendChild(el); FT.push({ el, x, y, z, t: 0, life });
+  if (FT.length > 40) FT.shift().el.remove();
+}
+function updateFloatTexts(raw) {
+  for (let i = FT.length - 1; i >= 0; i--) {
+    const f = FT[i]; f.t += raw;
+    if (f.t >= f.life) { f.el.remove(); FT.splice(i, 1); continue; }
+    const p = L2W(f.x, f.y + f.t * 1.4, f.z).project(camera);
+    const sx = (p.x * 0.5 + 0.5) * innerWidth, sy = (-p.y * 0.5 + 0.5) * innerHeight;
+    const sc = f.t < 0.08 ? 1.7 - f.t * 8.75 : 1, op = 1 - Math.max(0, (f.t - f.life * 0.6) / (f.life * 0.4));
+    f.el.style.opacity = op;
+    f.el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(-50%,-50%) scale(${sc.toFixed(2)})`;
+  }
+}
+const fmtTime = t => { const s = Math.ceil(t); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const fmtN = n => Math.round(n).toLocaleString('es-ES');
+
+// ===================== Estado de partida =====================
+let G = null, physAcc = 0;
+let best = 0; try { best = +(localStorage.getItem('demolibola_best') || 0); } catch (e) { best = 0; }
+
+function newGame() {
+  debris = []; chunks.list.length = 0; dusts.list.length = 0; sparks.list.length = 0;
+  for (const f of FT) f.el.remove(); FT.length = 0;
+  G = { mode: 'title', t: 0, score: 0, balls: P.balls, time: P.time, combo: 0, bestCombo: 0, debrisBar: 0, ballState: 'lane', charge: 0, charging: false,
+    nudges: [], tiltT: 0, saveT: 0, lostT: 0, stuckT: 0, buildingsDown: 0, blocksTotal: 0, recycled: 0, broken: 0, endReason: '', won: false, endT: 0,
+    winT: 0, physN: 0, warned: false, hurry: false, tableBump: 0 };
+  G.blocksTotal = buildCity();
+  resetBall();
+  for (const f of flippers) { f.a = f.rest; f.w = 0; f.pressed = false; }
+  crane.a = 0; physAcc = 0;
+  H.end.classList.add('hide');
+  H.msg.classList.remove('pop');
+}
+function start() {
+  if (G.mode !== 'title') return;
+  G.mode = 'play'; MUS.step = 0; MUS.t = 0;
+  H.title.classList.add('hide');
+  showMsg('¡A DEMOLER!', 'Mantén ESPACIO y suelta para lanzar', '#ffd23f', 1.8);
+  S.start();
+}
+function restart() { newGame(); start(); }
+function resetBall() {
+  ball.x = F.laneX; ball.z = F.plungerZ - P.ballR; ball.vx = 0; ball.vz = 0; ball.slowDone = false;
+  G.ballState = 'lane'; G.charge = 0; G.charging = false;
+}
+function fracGone() { let r = 0; for (const bd of buildings) r += bd.remaining; return 1 - r / G.blocksTotal; }
+const mult = () => 1 + Math.floor(G.combo / 5) * 0.5;
+function addScore(n) { G.score += Math.round(n); }
+
+function endGame(won, reason) {
+  if (G.mode !== 'play') return;
+  G.mode = 'end'; G.won = won; G.endReason = reason; G.endT = 0; G.charging = false;
+  for (const f of flippers) f.pressed = false;
+  let bonus = 0;
+  if (won) { bonus = Math.ceil(G.time) * P.pts.timeBonus + G.balls * P.pts.ballBonus; addScore(bonus); S.win(); J.flash(220, '#ffd23f', 0.5); }
+  else { S.lose(); J.flash(260, '#c8553d', 0.45); }
+  J.slow(700, 0.25); J.shake(0.5, 0, -1);
+  const isBest = G.score > best; if (isBest) { best = G.score; try { localStorage.setItem('demolibola_best', String(best)); } catch (e) {} }
+  $('endTitle').textContent = won ? '¡MANZANA DEMOLIDA!' : 'OBRA PARALIZADA';
+  $('endTitle').style.color = won ? '#ffd23f' : '#ff8a3d';
+  $('endWhy').textContent = reason;
+  $('endScore').textContent = fmtN(G.score);
+  $('endStats').innerHTML = `Demolido <b>${Math.round(fracGone() * 100)}%</b> · Edificios <b>${G.buildingsDown}/${buildings.length}</b><br>` +
+    `Bloques rotos <b>${G.broken}</b> · Escombros reciclados <b>${G.recycled}</b> · Mejor combo <b>×${G.bestCombo}</b>` +
+    (won ? `<br>Bonus tiempo y bolas <b>+${fmtN(bonus)}</b>` : '') + `<br>${isBest ? '<b>¡NUEVO RÉCORD!</b>' : 'Récord: <b>' + fmtN(best) + '</b>'}`;
+  setTimeout(() => { if (G.mode === 'end') H.end.classList.remove('hide'); }, 750);
+}
+
+// ===================== Física =====================
+const CP = { x: 0, z: 0 };
+function closestSeg(s, x, z) {
+  let t = ((x - s.ax) * s.dx + (z - s.az) * s.dz) / s.len2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+  CP.x = s.ax + s.dx * t; CP.z = s.az + s.dz * t; return CP;
+}
+// Separa y rebota con velocidad de superficie (svx, svz); devuelve la velocidad de impacto
+function resolve(o, nx, nz, pen, e, svx = 0, svz = 0) {
+  o.x += nx * pen; o.z += nz * pen;
+  const vn = (o.vx - svx) * nx + (o.vz - svz) * nz;
+  if (vn < 0) { o.vx -= (1 + e) * vn * nx; o.vz -= (1 + e) * vn * nz; }
+  return -vn;
+}
+const HIT = { bd: null, col: null, nx: 0, nz: 0, pen: 0, qx: 0, qz: 0 };
+function circleVsCity(x, z, r) {
+  const hc = P.cell * 0.5;
+  let best = null, bb = null, bd2 = r * r, bqx = 0, bqz = 0;
+  for (const bd of buildings) {
+    if (bd.down || x < bd.x0 - r || x > bd.x1 + r || z < bd.z0 - r || z > bd.z1 + r) continue;
+    for (const col of bd.cols) {
+      if (!col.blocks.length) continue;
+      const qx = clamp(x, col.x - hc, col.x + hc), qz = clamp(z, col.z - hc, col.z + hc);
+      const dx = x - qx, dz = z - qz, d2 = dx * dx + dz * dz;
+      if (d2 < 1e-12) { // centro dentro de la columna: empuja por el eje más corto
+        const ex = x - col.x, ez = z - col.z;
+        if (Math.abs(ex) > Math.abs(ez)) { HIT.nx = Math.sign(ex) || 1; HIT.nz = 0; HIT.pen = hc - Math.abs(ex) + r; }
+        else { HIT.nx = 0; HIT.nz = Math.sign(ez) || 1; HIT.pen = hc - Math.abs(ez) + r; }
+        HIT.bd = bd; HIT.col = col; HIT.qx = col.x + HIT.nx * hc; HIT.qz = col.z + HIT.nz * hc; return HIT;
+      }
+      if (d2 < bd2) { bd2 = d2; best = col; bb = bd; bqx = qx; bqz = qz; }
+    }
+  }
+  if (!best) return null;
+  const d = Math.sqrt(bd2);
+  HIT.bd = bb; HIT.col = best; HIT.nx = (x - bqx) / d; HIT.nz = (z - bqz) / d; HIT.pen = r - d; HIT.qx = bqx; HIT.qz = bqz;
+  return HIT;
+}
+
+function stepFlippers(h) {
+  for (const f of flippers) {
+    const target = (f.pressed && G.tiltT <= 0 && G.mode === 'play') ? f.up : f.rest;
+    const prev = f.a, maxStep = P.flipOmega * h * (f.pressed ? 1 : 0.8);
+    f.a += clamp(target - f.a, -maxStep, maxStep);
+    f.w = (f.a - prev) / h;
+  }
+}
+// Colisión círculo-aleta (bola o escombro); devuelve info o null
+const FH = { nx: 0, nz: 0, pen: 0, svx: 0, svz: 0, cx: 0, cz: 0, f: null };
+function circleVsFlipper(f, x, z, r, rs = 1) {
+  const dx = Math.cos(f.a), dz = Math.sin(f.a), L = P.flipLen;
+  const t = clamp(((x - f.px) * dx + (z - f.pz) * dz) / L, 0, 1);
+  const cx = f.px + dx * L * t, cz = f.pz + dz * L * t, rad = lerp(P.flipR1, P.flipR2, t) * rs;
+  const ex = x - cx, ez = z - cz, d = Math.hypot(ex, ez);
+  if (d >= r + rad || d < 1e-6) return null;
+  FH.nx = ex / d; FH.nz = ez / d; FH.pen = r + rad - d;
+  const qx = cx + FH.nx * rad - f.px, qz = cz + FH.nz * rad - f.pz;
+  FH.svx = -f.w * qz; FH.svz = f.w * qx; FH.cx = cx + FH.nx * rad; FH.cz = cz + FH.nz * rad; FH.f = f;
+  return FH;
+}
+
+function stepBall(h) {
+  const b = ball;
+  if (G.ballState === 'lane') { b.x = F.laneX; b.z = F.plungerZ - P.ballR - 0.02; b.vx = b.vz = 0; return; }
+  if (G.ballState !== 'play') return;
+  b.vz += P.g * h;
+  b.x += b.vx * h; b.z += b.vz * h;
+  const R = P.ballR;
+  // paredes
+  for (const s of SEGS) {
+    if (s.gate && ((b.x - s.ax) * s.nx + (b.z - s.az) * s.nz) < 0) continue; // la bola sube por el carril
+    const c = closestSeg(s, b.x, b.z); const dx = b.x - c.x, dz = b.z - c.z, d2 = dx * dx + dz * dz;
+    if (d2 >= R * R || d2 < 1e-12) continue;
+    const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+    const imp = resolve(b, nx, nz, R - d, s.kick ? 0.35 : P.wallE);
+    if (s.kick && imp > P.slingMin && s.cd <= 0) sling(s, c.x, c.z, nx, nz);
+    else if (imp > 5) { S.wall(imp); squashBall(nx, nz, imp); }
+  }
+  // aletas
+  for (const f of flippers) {
+    const hit = circleVsFlipper(f, b.x, b.z, R);
+    if (!hit) continue;
+    const imp = resolve(b, hit.nx, hit.nz, hit.pen, P.flipE, hit.svx, hit.svz);
+    if (G.combo > 0) cashCombo();
+    if (Math.abs(f.w) > 4 && imp > 12) {
+      J.stop(28); J.shake(0.12, hit.nx, -hit.nz); burstSparks(hit.cx, 0.4, hit.cz, 8, 7, 0x2de2e6);
+      SFX.tone(SFX.vary(180), 520, 0.07, 'square', 0.18); squashBall(hit.nx, hit.nz, imp); f.glow = 1;
+    } else if (imp > 4) S.thud(imp);
+  }
+  // edificios
+  const hb = circleVsCity(b.x, b.z, R);
+  if (hb) {
+    const bd = hb.bd, col = hb.col, nx = hb.nx, nz = hb.nz, qx = hb.qx, qz = hb.qz;
+    const imp = resolve(b, nx, nz, hb.pen, P.buildE);
+    if (imp > P.breakSpeed) hitBuilding(bd, col, nx, nz, imp, qx, qz);
+    else if (imp > 2) { S.thud(imp); squashBall(nx, nz, imp); }
+  }
+  // conos
+  for (const c of cones) {
+    const dx = b.x - c.x, dz = b.z - c.z, rr = R + P.bumperR, d2 = dx * dx + dz * dz;
+    if (d2 >= rr * rr || d2 < 1e-12) continue;
+    const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+    resolve(b, nx, nz, rr - d, 0.6);
+    const vn = b.vx * nx + b.vz * nz;
+    if (vn < P.bumperKick) { b.vx += nx * (P.bumperKick - vn); b.vz += nz * (P.bumperKick - vn); }
+    bumperHit(c, nx, nz);
+  }
+  // grúa: torre fija y peso giratorio
+  {
+    let dx = b.x - crane.x, dz = b.z - crane.z, rr = R + 0.42, d2 = dx * dx + dz * dz;
+    if (d2 < rr * rr && d2 > 1e-12) { const d = Math.sqrt(d2); const imp = resolve(b, dx / d, dz / d, rr - d, P.wallE); if (imp > 4) { S.wall(imp); squashBall(dx / d, dz / d, imp); } }
+    const ca = Math.cos(crane.a), sa = Math.sin(crane.a);
+    const wx = crane.x + ca * P.craneR, wz = crane.z + sa * P.craneR;
+    const svx = -sa * P.craneR * P.craneOmega, svz = ca * P.craneR * P.craneOmega;
+    dx = b.x - wx; dz = b.z - wz; rr = R + P.craneWeightR; d2 = dx * dx + dz * dz;
+    if (d2 < rr * rr && d2 > 1e-12) {
+      const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+      resolve(b, nx, nz, rr - d, 0.4, svx, svz);
+      const vn = b.vx * nx + b.vz * nz;
+      if (vn < P.craneKick) { b.vx += nx * (P.craneKick - vn); b.vz += nz * (P.craneKick - vn); }
+      craneHit(nx, nz, wx, wz);
+    }
+  }
+  // escombros
+  const rr = R + P.debrisR;
+  for (const d of debris) {
+    if (d.dead || d.grace > 0 || d.y > 0.5) continue;
+    const dx = d.x - b.x, dz = d.z - b.z, d2 = dx * dx + dz * dz;
+    if (d2 >= rr * rr || d2 < 1e-12) continue;
+    const dist = Math.sqrt(d2), nx = dx / dist, nz = dz / dist;
+    const rel = Math.hypot(b.vx - d.vx, b.vz - d.vz);
+    if (rel > P.recycleSpeed) { recycle(d, 'ball'); b.vx *= 0.94; b.vz *= 0.94; }
+    else { d.x += nx * (rr - dist); d.z += nz * (rr - dist); const vn = b.vx * nx + b.vz * nz; if (vn > 0) { d.vx += nx * vn * 1.4; d.vz += nz * vn * 1.4; } }
+  }
+  const sp = Math.hypot(b.vx, b.vz);
+  if (sp > P.maxSpeed) { b.vx *= P.maxSpeed / sp; b.vz *= P.maxSpeed / sp; }
+  // de vuelta al lanzador (tiro flojo)
+  if (b.x > 6 && b.z > 9 && sp < 1.5) { G.ballState = 'lane'; G.charge = 0; return; }
+  // cámara lenta dramática al caer entre las aletas
+  if (!b.slowDone && G.mode === 'play' && b.z > 9.5 && b.vz > 0 && Math.abs(b.x) < 2.4 && G.saveT <= 0) { b.slowDone = true; J.slow(650, 0.22); }
+  if (b.z > P.drainZ && b.x < 6) drain();
+  // seguridad: si la bola sale de la mesa, vuelve al lanzador sin perderla
+  if (b.x < -6.3 || b.x > 7.5 || b.z < -15 || (b.z > 8.6 && Math.abs(b.x) > 3.4 && b.x < 6)) { resetBall(); }
+}
+
+function stepDebris(h) {
+  const R = P.debrisR, k = Math.exp(-P.debrisDamp * h), acc = P.debrisCreep * P.debrisDamp;
+  for (const d of debris) {
+    if (d.dead) continue;
+    d.grace -= h;
+    d.vz += acc * h; d.vx *= k; d.vz *= k;
+    d.x += d.vx * h; d.z += d.vz * h;
+    if (d.y > 0 || d.vy !== 0) { d.vy -= 26 * h; d.y += d.vy * h; if (d.y <= 0) { d.y = 0; if (d.vy < -3) { d.vy = -d.vy * 0.3; } else { d.vy = 0; d.tilt = 0; } } }
+    for (const s of SEGS) {
+      if (s.kind === 'plunger' || s.ballOnly) continue;
+      const c = closestSeg(s, d.x, d.z); const dx = d.x - c.x, dz = d.z - c.z, d2 = dx * dx + dz * dz;
+      if (d2 >= R * R || d2 < 1e-12) continue;
+      const dd = Math.sqrt(d2); resolve(d, dx / dd, dz / dd, R - dd, 0.2);
+    }
+    if (d.y < 0.8) { const hb = circleVsCity(d.x, d.z, R); if (hb) resolve(d, hb.nx, hb.nz, hb.pen, 0.15); }
+    for (const f of flippers) {
+      const hit = circleVsFlipper(f, d.x, d.z, R * 0.3, 0.6); // radio reducido: el escombro se cuela entre guía y aleta
+      if (!hit) continue;
+      // la aleta batea el escombro (no lo destruye): vuelve a subir por la mesa
+      resolve(d, hit.nx, hit.nz, hit.pen, 0.3, hit.svx, hit.svz);
+      if (Math.abs(f.w) > 4) { d.vy = Math.max(d.vy, 3); d.y = Math.max(d.y, 0.01); d.grace = 0.15; }
+    }
+    if (d.dead) continue;
+    for (const c of cones) { const dx = d.x - c.x, dz = d.z - c.z, rr = R + P.bumperR, d2 = dx * dx + dz * dz; if (d2 < rr * rr && d2 > 1e-12) { const dd = Math.sqrt(d2); resolve(d, dx / dd, dz / dd, rr - dd, 0.3); } }
+    { // la grúa tritura escombros
+      const wx = crane.x + Math.cos(crane.a) * P.craneR, wz = crane.z + Math.sin(crane.a) * P.craneR;
+      const dx = d.x - wx, dz = d.z - wz, rr = R + P.craneWeightR;
+      if (dx * dx + dz * dz < rr * rr && G.mode === 'play') { recycle(d, 'crane'); continue; }
+      const tx = d.x - crane.x, tz = d.z - crane.z, tr = R + 0.42, t2 = tx * tx + tz * tz;
+      if (t2 < tr * tr && t2 > 1e-12) { const dd = Math.sqrt(t2); resolve(d, tx / dd, tz / dd, tr - dd, 0.2); }
+    }
+    if (d.z > P.trenchZ && d.x < 6) toTrench(d);
+  }
+  // escombro contra escombro (empuje simple)
+  const rr = R * 2, rr2 = rr * rr, n = debris.length;
+  for (let i = 0; i < n; i++) {
+    const a = debris[i]; if (a.dead) continue;
+    for (let j = i + 1; j < n; j++) {
+      const b = debris[j]; if (b.dead) continue;
+      const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+      if (d2 >= rr2 || d2 < 1e-12) continue;
+      const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = (rr - d) * 0.5;
+      a.x -= nx * pen; a.z -= nz * pen; b.x += nx * pen; b.z += nz * pen;
+      const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+      if (vn < 0) { a.vx += vn * nx * 0.5; a.vz += vn * nz * 0.5; b.vx -= vn * nx * 0.5; b.vz -= vn * nz * 0.5; }
+    }
+  }
+  if (debris.some(d => d.dead)) debris = debris.filter(d => !d.dead);
+}
+
+function stepPhysics(h) {
+  G.physN++;
+  stepFlippers(h);
+  crane.a += P.craneOmega * h;
+  for (const bd of buildings) if (bd.cool > 0) bd.cool -= h;
+  for (const s of SEGS) if (s.cd > 0) s.cd -= h;
+  stepBall(h);
+  if (G.physN % P.debrisEvery === 0) stepDebris(h * P.debrisEvery);
+}
+
+// ===================== Eventos de juego =====================
+function squashBall(nx, nz, imp) { ball.sq = Math.min(1, imp / 25); ball.sqx = nx; ball.sqz = nz; }
+
+function spawnDebris(x, z, vx, vz, color, y = 0, vy = 0) {
+  if (debris.length >= P.maxDebris) { burstDust(x, y + 0.2, z, 3); return; }
+  debris.push({ x, z, vx, vz, y, vy, rot: rand(0, 6.28), spin: rand(-7, 7), tilt: y > 0 ? rand(0, 6.28) : 0, c: color, grace: P.debrisGrace, s: rand(0.8, 1.15), dead: false });
+}
+
+function breakColumn(bd, col, k, nx, nz, pow) {
+  let n = 0; const hc = P.cell * 0.5;
+  for (let i = 0; i < k && col.blocks.length; i++) {
+    const blk = col.blocks.shift(); hideBlock(blk); n++;
+    const fx = col.x + nx * hc, fz = col.z + nz * hc;
+    burstBricks(fx, 0.25, fz, nx, nz, blk.c, 7 + Math.round(pow * 5), pow);
+    burstDust(fx, 0.2, fz, 4, 1.1);
+    if (Math.random() < P.debrisChance) {
+      const tx = -nz, tz = nx, ts = rand(-2, 2), sp = rand(2, 4.5);
+      spawnDebris(fx + nx * 0.28, fz + nz * 0.28, nx * sp + tx * ts, nz * sp + tz * ts, blk.c, 0.3, rand(1, 3));
+    }
+  }
+  if (n) { col.yOff += n * P.floorH; col.vy = 0; col.shake = 0.12; col.fl = 0.07; bd.remaining -= n; bd.anim = true; }
+  return n;
+}
+// Columnas mucho más altas que su vecina sueltan el bloque de arriba como escombro
+function spill(bd) {
+  const lost = 1 - bd.remaining / bd.initial;
+  for (const col of bd.cols) {
+    const h = col.blocks.length; if (h < 3) continue;
+    let dir = null, bh = h;
+    for (const [dx, dz] of DIRS4) { const nb = getCol(bd, col.ix + dx, col.iz + dz); const nh = nb ? nb.blocks.length : (lost > 0.3 ? 0 : 99); if (nh < bh) { bh = nh; dir = [dx, dz]; } }
+    if (dir && h - bh >= 3 && Math.random() < P.spillChance) {
+      const blk = col.blocks.pop(); hideBlock(blk); bd.remaining--; G.broken++;
+      const y = (h - 0.5) * P.floorH + col.yOff;
+      spawnDebris(col.x + dir[0] * P.cell * 0.95, col.z + dir[1] * P.cell * 0.95, dir[0] * rand(1.5, 3), dir[1] * rand(1.5, 3), blk.c, y, 1.5);
+      burstBricks(col.x, y, col.z, dir[0], dir[1], blk.c, 4, 0.2);
+      bd.anim = true;
+    }
+  }
+}
+
+function hitBuilding(bd, col, nx, nz, speed, px, pz) {
+  if (bd.cool > 0 || bd.down) return;
+  bd.cool = 0.06;
+  const over = speed - P.breakSpeed, pow = clamp(over / 18, 0, 1);
+  const k = Math.min(3, 1 + Math.floor(over / P.breakExtra));
+  let removed = breakColumn(bd, col, k, nx, nz, pow);
+  if (over > P.wideBreak) { // golpe fuerte: también rompe las columnas vecinas de esa cara
+    const nbs = Math.abs(nx) > Math.abs(nz) ? [[0, 1], [0, -1]] : [[1, 0], [-1, 0]];
+    for (const [dx, dz] of nbs) { const nb = getCol(bd, col.ix + dx, col.iz + dz); if (nb && nb.blocks.length) removed += breakColumn(bd, nb, 1, nx, nz, pow); }
+  }
+  if (!removed) return;
+  // juice: sonido + hit stop → flash → partículas → texto
+  J.stop(40 + 80 * pow);
+  J.shake(0.18 + 0.4 * pow, -nx, nz);
+  S.crunch(pow);
+  G.combo += removed; G.bestCombo = Math.max(G.bestCombo, G.combo); G.broken += removed;
+  S.combo(G.combo);
+  const pts = removed * P.pts.block * mult(); addScore(pts);
+  floatText(px, 0.9, pz, '+' + fmtN(pts), '#ffd23f', 24 + Math.min(20, G.combo * 1.5), 0.9);
+  squashBall(nx, nz, speed);
+  bd.wobble = 0.2 + pow * 0.25;
+  spill(bd);
+  if (bd.remaining <= bd.initial * P.collapseAt) collapseBuilding(bd);
+  checkWin();
+}
+
+function collapseBuilding(bd, quiet = false) {
+  if (bd.down) return;
+  bd.down = true; G.buildingsDown++;
+  let made = 0;
+  for (const col of bd.cols) {
+    col.blocks.forEach((blk, i) => {
+      hideBlock(blk);
+      const y = (i + 0.5) * P.floorH + col.yOff;
+      burstBricks(col.x, y, col.z, rand(-1, 1), rand(-1, 1), blk.c, 2, 0.6);
+      if (i % 2 === 0 && made < 14) { made++; const a = rand(0, 6.28), sp = rand(1, 3.5); spawnDebris(col.x + Math.cos(a) * 0.5, col.z + Math.sin(a) * 0.5, Math.cos(a) * sp, Math.sin(a) * sp, blk.c, y, rand(0, 3)); }
+    });
+    col.blocks = [];
+  }
+  bd.remaining = 0;
+  for (let i = 0; i < 26; i++) spawnDust(bd.cx + rand(-1, 1), rand(0.2, 2.2), bd.cz + rand(-1, 1), rand(-2.5, 2.5), rand(0.5, 2.5), rand(-2.5, 2.5), 0.3, rand(0.8, 1.6), rand(1, 1.8));
+  burstSparks(bd.cx, 2, bd.cz, 18, 9, 0xff8a3d);
+  bd.signFall = 0; bd.tank.visible = false;
+  burstBricks(bd.tank.position.x, bd.tank.position.y, bd.tank.position.z, 0, 0, 0x7a4a32, 6, 0.4);
+  if (quiet) return;
+  const pts = P.pts.building * G.buildingsDown; addScore(pts);
+  G.debrisBar = Math.max(0, G.debrisBar - P.truckClear);
+  J.slow(500, 0.25); J.flash(140, '#ffd23f', 0.45); J.shake(0.85, 0, -1); J.stop(90);
+  S.collapse(); setTimeout(() => S.truck(), 650);
+  showMsg('¡DERRIBADO!', `${bd.name} · +${fmtN(pts)} · el camión vacía la zanja`, '#ffd23f', 1.9);
+  floatText(bd.cx, 3, bd.cz, bd.name + ' ABAJO', '#2de2e6', 34, 1.4);
+}
+
+function checkWin() {
+  if (G.mode !== 'play' || G.winT > 0) return;
+  if (fracGone() >= P.winFrac) {
+    G.winT = 1.6;
+    buildings.filter(b => !b.down).forEach((b, i) => setTimeout(() => { if (G.mode === 'play') { collapseBuilding(b, true); S.collapse(); J.shake(0.7); } }, 200 + i * 250));
+    showMsg('¡MANZANA DEMOLIDA!', 'Todo abajo', '#ffd23f', 2);
+  }
+}
+
+function recycle(d, src) {
+  if (d.dead) return;
+  d.dead = true; G.recycled++;
+  if (src === 'ball') { G.combo++; G.bestCombo = Math.max(G.bestCombo, G.combo); J.stop(14); S.combo(G.combo); }
+  const pts = P.pts.recycle * (src === 'ball' ? mult() : 1); addScore(pts);
+  burstDust(d.x, 0.2, d.z, 5, 0.9, 0xcfd8dc);
+  burstBricks(d.x, 0.15, d.z, 0, 0, d.c, 4, 0.3);
+  burstSparks(d.x, 0.3, d.z, 4, 4, 0x2de2e6);
+  S.recycle();
+  floatText(d.x, 0.6, d.z, src === 'crane' ? 'TRITURADO' : '+' + fmtN(pts), '#2de2e6', 18, 0.7);
+}
+
+function toTrench(d) {
+  d.dead = true;
+  if (G.mode !== 'play') return;
+  G.debrisBar = Math.min(P.debrisMax, G.debrisBar + 1);
+  burstDust(d.x, 0.1, P.trenchZ + 0.4, 3, 0.8);
+  S.trench(); J.shake(0.08, 0, -1);
+  const f = G.debrisBar / P.debrisMax;
+  if (f >= 0.7 && !G.warned) { G.warned = true; S.warn(); showMsg('¡ZANJA CASI LLENA!', 'Recicla los escombros: rómpelos con la bola o batéalos con las aletas', '#ff8a3d', 1.8); }
+  if (G.debrisBar >= P.debrisMax) endGame(false, 'La zanja se llenó de escombro');
+}
+
+function sling(s, cx, cz, nx, nz) {
+  ball.vx += nx * s.kick; ball.vz += nz * s.kick;
+  s.fl = 1; s.cd = P.slingCd; S.sling(); burstSparks(cx, 0.35, cz, 6, 5, 0x2de2e6); addScore(P.pts.sling);
+  J.shake(0.08, -nx, nz);
+}
+function bumperHit(c, nx, nz) {
+  c.sq = 1; c.fl = 1; S.bumper(); addScore(P.pts.bumper);
+  J.stop(30); J.shake(0.15, -nx, nz);
+  burstSparks(c.x - nx * P.bumperR, 0.5, c.z - nz * P.bumperR, 10, 7, 0xff8a3d);
+  floatText(c.x, 1.4, c.z, '+' + P.pts.bumper, '#ff8a3d', 20, 0.6);
+  squashBall(nx, nz, 20);
+}
+function craneHit(nx, nz, wx, wz) {
+  crane.fl = 1; S.crane(); addScore(P.pts.crane);
+  J.stop(60); J.shake(0.35, -nx, nz);
+  burstSparks(wx - nx * P.craneWeightR, 0.5, wz - nz * P.craneWeightR, 16, 9, 0xffd23f);
+  floatText(wx, 1.5, wz, '¡GRÚA! +' + P.pts.crane, '#ffd23f', 24, 0.8);
+  squashBall(nx, nz, 25);
+}
+function cashCombo() {
+  if (G.combo >= 5) {
+    const bonus = G.combo * P.pts.comboCash; addScore(bonus);
+    floatText(ball.x, 1.2, ball.z, `COMBO ×${G.combo}  +${fmtN(bonus)}`, '#2de2e6', 26, 1.1);
+    SFX.tone(784, 1568, 0.2, 'triangle', 0.15);
+  }
+  G.combo = 0;
+}
+function drain() {
+  if (G.mode !== 'play' || G.ballState !== 'play') return;
+  if (G.saveT > 0) {
+    resetBall(); S.save(); showMsg('¡BOLA SALVADA!', '', '#2de2e6', 1.2); return;
+  }
+  G.combo = 0; G.balls--; G.ballState = 'lost'; G.lostT = 1.0; G.charging = false;
+  S.lose(); J.shake(0.5, 0, -1); J.flash(180, '#c8553d', 0.35);
+  burstDust(ball.x, 0.1, P.drainZ, 10, 1.2);
+  if (G.balls > 0) showMsg('BOLA PERDIDA', `Quedan ${G.balls}`, '#ff8a3d', 1.3);
+}
+function launch() {
+  if (G.ballState !== 'lane' || G.mode !== 'play') return;
+  const c = G.charge;
+  ball.vz = -lerp(P.plungerMin, P.plungerMax, c); ball.vx = 0;
+  G.ballState = 'play'; G.saveT = P.ballSave; G.charge = 0; G.charging = false; ball.slowDone = false;
+  S.launch(c); J.shake(0.15 + 0.2 * c, 0, 1);
+  burstSparks(F.laneX, 0.3, F.plungerZ - 0.4, 8, 5, 0xffd23f);
+}
+function nudge() {
+  if (G.tiltT > 0 || G.ballState !== 'play' || G.mode !== 'play') return;
+  const now = G.t; G.nudges = G.nudges.filter(t => now - t < P.nudgeWindow); G.nudges.push(now);
+  ball.vx += (ball.x < 0 ? 1 : -1) * P.nudgeV * 0.4 + rand(-0.8, 0.8); ball.vz -= P.nudgeV;
+  for (const d of debris) { d.vx += rand(-1.2, 1.2); d.vz += rand(-1.5, -0.3); if (d.y === 0) d.vy = 2; }
+  J.shake(0.35, 0, 1); S.nudge(); G.tableBump = 1;
+  if (G.nudges.length >= P.nudgeMax) {
+    G.tiltT = P.tiltTime; G.nudges = []; S.tilt(); J.flash(200, '#c8553d', 0.3);
+    showMsg('TILT', 'Aletas bloqueadas 3 s', '#c8553d', 1.6);
+  } else if (G.nudges.length === P.nudgeMax - 1) floatText(ball.x, 1.4, ball.z, '¡CUIDADO!', '#ff8a3d', 22, 0.8);
+}
+
+// ===================== Bucle =====================
+function tickGame(dt) {
+  G.t += dt;
+  G.time = Math.max(0, G.time - dt);
+  if (G.ballState === 'play') G.saveT = Math.max(0, G.saveT - dt);
+  if (G.tiltT > 0) { G.tiltT -= dt; if (G.tiltT <= 0) showMsg('MESA OK', '', '#2de2e6', 0.9); }
+  if (G.charging && G.ballState === 'lane') {
+    const prev = G.charge; G.charge = Math.min(1, G.charge + dt / P.chargeTime);
+    if (Math.floor(prev * 8) !== Math.floor(G.charge * 8)) S.charge(G.charge);
+  }
+  if (G.ballState === 'lost') {
+    G.lostT -= dt;
+    if (G.lostT <= 0) { if (G.balls > 0) { resetBall(); } else { endGame(false, 'Te quedaste sin bolas'); return; } }
+  }
+  // bola atascada: sacudida automática
+  if (G.ballState === 'play' && Math.hypot(ball.vx, ball.vz) < 0.8 && ball.z < 7) {
+    G.stuckT += dt;
+    if (G.stuckT > P.stuckTime) { G.stuckT = 0; ball.vz -= 6; ball.vx += rand(-3, 3); floatText(ball.x, 1, ball.z, '¡SACUDIDA!', '#2de2e6', 18, 0.7); S.nudge(); }
+  } else G.stuckT = 0;
+  if (!G.hurry && G.time <= 30) { G.hurry = true; showMsg('¡30 SEGUNDOS!', '', '#ff8a3d', 1.2); S.warn(); }
+  if (G.winT > 0) { G.winT -= dt; if (G.winT <= 0) { endGame(true, 'Toda la manzana al suelo'); return; } }
+  if (G.time <= 0) endGame(fracGone() >= P.winFrac, fracGone() >= P.winFrac ? 'Demolición completada a tiempo' : 'Se acabó el tiempo');
+}
+
+function update(dt) {
+  if (G.mode === 'title') { crane.a += P.craneOmega * dt; return; }
+  if (G.mode === 'play') tickGame(dt);
+  else G.endT += dt;
+  physAcc += dt;
+  const h = 1 / P.physHz; let n = 0;
+  while (physAcc >= h && n < 40) {
+    stepPhysics(h); physAcc -= h; n++;
+    if (J.hitstop > 0) { physAcc = 0; break; } // el impacto congela la lógica en ese instante
+  }
+  if (n >= 40) physAcc = 0;
+}
+
+// ---------- Visuales ----------
+function updateParticles(dt) {
+  // trozos de ladrillo
+  let L = chunks.list, w = 0;
+  for (const p of L) {
+    p.life -= dt; if (p.life <= 0) continue;
+    p.vy -= 24 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rx += p.wx * dt; p.ry += p.wy * dt;
+    if (p.y < p.s * 0.35) { p.y = p.s * 0.35; if (p.vy < -1.5) { p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; p.wx *= 0.5; } else { p.vy = 0; p.vx *= 0.88; p.vz *= 0.88; p.wx *= 0.8; p.wy *= 0.8; } }
+    L[w++] = p;
+  }
+  L.length = w;
+  for (let i = 0; i < w; i++) {
+    const p = L[i], k = Math.min(1, p.life / (p.max * 0.3)), s = p.s * k;
+    chunks.mesh.setMatrixAt(i, _m4.compose(_p.set(p.x, p.y, p.z), _q.setFromEuler(_e.set(p.rx, p.ry, 0)), _s.set(s, s, s)));
+    chunks.mesh.setColorAt(i, _c.setHex(p.c));
+  }
+  chunks.mesh.count = w; chunks.mesh.instanceMatrix.needsUpdate = true; if (w) chunks.mesh.instanceColor.needsUpdate = true;
+  // polvo
+  L = dusts.list; w = 0;
+  for (const p of L) { p.life -= dt; if (p.life <= 0) continue; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 1 - 2.5 * dt; p.vz *= 1 - 2.5 * dt; p.vy *= 1 - 1.5 * dt; L[w++] = p; }
+  L.length = w;
+  for (let i = 0; i < w; i++) {
+    const p = L[i], t = 1 - p.life / p.max, s = lerp(p.s0, p.s1, Math.sqrt(t)) * (t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1);
+    dusts.mesh.setMatrixAt(i, _m4.compose(_p.set(p.x, p.y, p.z), _q.setFromEuler(_e.set(p.r, p.r * 0.7, 0)), _s.set(s, s * 0.8, s)));
+    dusts.mesh.setColorAt(i, _c.setHex(p.c));
+  }
+  dusts.mesh.count = w; dusts.mesh.instanceMatrix.needsUpdate = true; if (w) dusts.mesh.instanceColor.needsUpdate = true;
+  // chispas (emisivas, con bloom)
+  L = sparks.list; w = 0;
+  for (const p of L) { p.life -= dt; if (p.life <= 0) continue; p.vy -= 12 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 0.05) { p.y = 0.05; p.vy *= -0.4; } L[w++] = p; }
+  L.length = w;
+  for (let i = 0; i < w; i++) {
+    const p = L[i], s = p.s * (p.life / p.max), len = 1 + Math.hypot(p.vx, p.vy, p.vz) * 0.08;
+    sparks.mesh.setMatrixAt(i, _m4.compose(_p.set(p.x, p.y, p.z), _q.setFromUnitVectors(_axis.set(0, 1, 0), _v.set(p.vx, p.vy, p.vz).normalize()), _s.set(s, s * len * 3, s)));
+    sparks.mesh.setColorAt(i, _c.setHex(p.c).multiplyScalar(3));
+  }
+  sparks.mesh.count = w; sparks.mesh.instanceMatrix.needsUpdate = true; if (w) sparks.mesh.instanceColor.needsUpdate = true;
+}
+
+function updateBuildings(dt) {
+  let dirty = false, cdirty = false;
+  for (const bd of buildings) {
+    if (bd.wobble > 0) { bd.wobble = Math.max(0, bd.wobble - dt); bd.anim = true; }
+    // cartel que cae al derribar
+    if (bd.signFall >= 0) {
+      bd.signFall += dt;
+      const t = Math.min(1, bd.signFall / 0.7);
+      bd.sign.rotation.x = -0.3 - t * 1.25; bd.sign.position.y = Math.max(0.1, bd.sign.position.y - dt * 7);
+      bd.neonMat.color.setScalar(t < 1 ? (Math.random() < 0.5 ? 2.6 : 0.3) : 0.15);
+      if (bd.signFall > 1.6) { bd.sign.visible = false; bd.signFall = -1; }
+      if (bd.scaffold) { bd.scaffold.rotation.x = Math.min(1.5, t * 1.5); if (bd.signFall > 1.4) bd.scaffold.visible = false; }
+    } else if (!bd.down) {
+      // parpadeo de neón ocasional
+      bd.neonMat.color.setScalar(Math.random() < 0.004 ? 0.4 : 2.4);
+    }
+    if (!bd.anim) continue;
+    let still = false, top = 0;
+    const wob = bd.wobble > 0 ? Math.sin(J.time * 60) * bd.wobble * 0.08 : 0;
+    for (const col of bd.cols) {
+      if (col.yOff > 0) {
+        col.vy -= 32 * dt; col.yOff += col.vy * dt;
+        if (col.yOff <= 0) { col.yOff = 0; col.vy = 0; if (col.blocks.length) burstDust(col.x, 0.05, col.z, 2, 0.7); } else still = true;
+      }
+      if (col.shake > 0) { col.shake = Math.max(0, col.shake - dt); still = true; }
+      const flash = col.fl > 0; if (flash) { col.fl -= dt; still = true; }
+      const jx = col.shake > 0 ? Math.sin(J.time * 90 + col.ix) * col.shake * 0.4 : 0;
+      col.blocks.forEach((blk, i) => {
+        const y = (i + 0.5) * P.floorH + col.yOff;
+        const lean = wob * (i + 1) * 0.5;
+        blockMeshes[blk.m].setMatrixAt(blk.i, _m4.compose(_p.set(col.x + jx + lean, y, col.z), _q.identity(), _s.set(1, 1, 1)));
+        if (flash || col.fl <= 0) { blockMeshes[blk.m].setColorAt(blk.i, col.fl > 0 ? _c.setHex(blk.c).lerp(_c2.set(1, 1, 1), 0.8) : _c.setHex(blk.c)); cdirty = true; }
+      });
+      top = Math.max(top, col.blocks.length * P.floorH + col.yOff);
+    }
+    bd.anim = still || bd.wobble > 0;
+    dirty = true;
+    if (!bd.down) {
+      bd.top = top;
+      bd.sign.position.y = top + 0.42; bd.tank.position.y = top;
+      if (bd.scaffold) bd.scaffold.scale.y = clamp(top / (bd.h * P.floorH), 0.05, 1);
+    }
+  }
+  if (dirty) for (const m of blockMeshes) { m.instanceMatrix.needsUpdate = true; if (cdirty) m.instanceColor.needsUpdate = true; }
+}
+const _c2 = new THREE.Color();
+
+function updateDebrisMesh(dt) {
+  const n = debris.length;
+  for (let i = 0; i < n; i++) {
+    const d = debris[i];
+    if (d.y > 0) { d.rot += d.spin * dt; d.tilt += d.spin * 0.8 * dt; }
+    else d.rot += Math.hypot(d.vx, d.vz) * 1.5 * dt;
+    debrisMesh.setMatrixAt(i, _m4.compose(_p.set(d.x, d.y + 0.12 * d.s, d.z), _q.setFromEuler(_e.set(d.tilt, d.rot, 0)), _s.set(d.s, d.s, d.s)));
+    debrisMesh.setColorAt(i, _c.setHex(d.c));
+  }
+  debrisMesh.count = n; debrisMesh.instanceMatrix.needsUpdate = true; if (n) debrisMesh.instanceColor.needsUpdate = true;
+  pileMesh.count = Math.min(P.debrisMax, G.debrisBar);
+}
+
+function updateActors(dt, raw) {
+  // bola: posición, hundimiento en la zanja, rodadura y squash
+  const vis = G.ballState !== 'lost';
+  ballRoot.visible = vis;
+  const sink = Math.max(0, ball.z - P.trenchZ) * 0.9;
+  ballRoot.position.set(ball.x, P.ballR - (ball.x < 6 ? sink : 0), ball.z + (G.ballState === 'lane' ? G.charge * 0.55 : 0));
+  const sp = Math.hypot(ball.vx, ball.vz);
+  if (sp > 0.01 && dt > 0) { _axis.set(ball.vz / sp, 0, -ball.vx / sp); rollQ.premultiply(_q2.setFromAxisAngle(_axis, sp * dt / P.ballR)); }
+  ball.sq = Math.max(0, ball.sq - raw * 7);
+  ballSquash.rotation.y = -Math.atan2(ball.sqz, ball.sqx);
+  const s = ball.sq * 0.35;
+  ballSquash.scale.set(1 - s, 1 + s * 0.5, 1 + s * 0.5);
+  ballMesh.quaternion.copy(ballSquash.quaternion).invert().multiply(rollQ);
+  ballLight.intensity = 5 + Math.min(6, sp * 0.2);
+  if (sp > 24 && G.ballState === 'play' && Math.random() < 0.7) spawnSpark(ball.x + rand(-0.1, 0.1), 0.25, ball.z + rand(-0.1, 0.1), -ball.vx * 0.05, 0.5, -ball.vz * 0.05, 0.25, 0.05, 0xff8a3d);
+  // aletas
+  for (const f of flippers) {
+    f.mesh.rotation.y = -f.a;
+    f.sq = Math.max(0, f.sq - raw * 9); f.glow = Math.max(0, f.glow - raw * 5);
+    f.mesh.scale.set(1 + 0.07 * f.sq, 1 + 0.12 * f.sq, 1 - 0.14 * f.sq);
+    f.capMat.emissiveIntensity = 0.05 + f.glow * 0.8 + (f.pressed ? 0.15 : 0);
+    f.sideMat.emissiveIntensity = G.tiltT > 0 ? 0.05 : 0.35 + f.glow * 1.5;
+  }
+  // conos
+  for (const c of cones) {
+    c.sq = Math.max(0, c.sq - raw * 6); c.fl = Math.max(0, c.fl - raw * 5);
+    c.g.scale.set(1 + 0.25 * c.sq, 1 - 0.3 * c.sq, 1 + 0.25 * c.sq);
+    c.coneMat.emissiveIntensity = 0.15 + c.fl * 1.4;
+    c.lampMat.emissiveIntensity = (Math.sin(J.time * 6 + c.ph) > 0 ? 1.6 : 0.3) + c.fl * 3;
+  }
+  // grúa
+  crane.rot.rotation.y = -crane.a;
+  crane.fl = Math.max(0, crane.fl - raw * 4);
+  crane.wMat.emissiveIntensity = crane.fl * 0.9;
+  crane.weight.rotation.z = Math.sin(J.time * 2.1) * 0.05 + crane.fl * 0.2;
+  crane.beacon.visible = Math.sin(J.time * 7) > 0;
+  // lanzador y luces del carril
+  plunger.position.z = F.plungerZ + 0.09 + (G.ballState === 'lane' ? G.charge * 0.55 : 0);
+  laneLights.forEach((m, k) => {
+    const lit = G.ballState === 'lane' && G.mode === 'play' ? (G.charge * 7 > k ? 2.2 : 0.35 + 0.35 * Math.max(0, Math.sin(J.time * 6 - k * 0.8))) : 0.08;
+    m.material.emissiveIntensity = lit;
+  });
+  // guías con goma: destello al golpear
+  for (const s of SEGS) if (s.mesh) { s.fl = Math.max(0, s.fl - raw * 5); s.mesh.material.emissiveIntensity = 0.9 + s.fl * 2.5; }
+  // aviso de la zanja
+  const df = G.debrisBar / P.debrisMax;
+  trenchStrip.material.emissiveIntensity = 0.3 + (df > 0.6 ? (Math.sin(J.time * 10) * 0.5 + 0.5) * 2.5 : df);
+  // empujón visual de la mesa
+  G.tableBump = Math.max(0, G.tableBump - raw * 6);
+  table.position.y = Math.sin(G.tableBump * Math.PI) * 0.12;
+  table.position.z = -G.tableBump * 0.1;
+}
+
+// ---------- Cámara 3/4 tipo Pinball FX ----------
+const cam = { pos: new THREE.Vector3(0, 9, 30), look: new THREE.Vector3(0, 1, -2), fz: 2 };
+const _tp = new THREE.Vector3(), _tl = new THREE.Vector3();
+function updateCamera(raw) {
+  const m = clamp(1.78 / camera.aspect, 1, 1.75);
+  let k;
+  if (G.mode === 'title') {
+    const a = Math.sin(J.time * 0.13) * 0.85;
+    L2W(0, 1.4, -2.5, _tl);
+    L2W(Math.sin(a) * 20 * m, 6.5 + Math.sin(J.time * 0.21) * 1.2, -2.5 + Math.cos(a) * 20 * m, _tp);
+    k = 1.2;
+  } else {
+    // sigue un poco a la bola en z; la mesa entera cabe siempre en pantalla
+    const bz = G.ballState === 'play' ? ball.z : 6;
+    cam.fz = damp(cam.fz, lerp(P.camFzHigh, P.camFzLow, clamp((bz + 13) / 22, 0, 1)), 3.5, raw);
+    L2W(0, 0, cam.fz, _tl);
+    L2W(0, P.camH * m, cam.fz + P.camBack * m, _tp);
+    k = G.mode === 'play' && G.t < 1.2 ? 2.8 : 7;
+  }
+  cam.pos.set(damp(cam.pos.x, _tp.x, k, raw), damp(cam.pos.y, _tp.y, k, raw), damp(cam.pos.z, _tp.z, k, raw));
+  cam.look.set(damp(cam.look.x, _tl.x, k, raw), damp(cam.look.y, _tl.y, k, raw), damp(cam.look.z, _tl.z, k, raw));
+  camera.position.copy(cam.pos); camera.lookAt(cam.look);
+  const o = J.shakeOffset();
+  camera.translateX(o.x); camera.translateY(o.y); camera.translateZ(o.z); camera.rotateZ(o.roll);
+  sky.position.copy(camera.position);
+}
+
+function updateHud() {
+  setText('score', H.score, fmtN(G.score));
+  setText('time', H.time, fmtTime(G.time));
+  H.timeBox.classList.toggle('hurry', G.mode === 'play' && G.time <= 30);
+  setText('balls', H.balls, '●'.repeat(Math.max(0, G.balls)) + '○'.repeat(Math.max(0, P.balls - G.balls)));
+  const standing = buildings.filter(b => !b.down).length;
+  setText('build', H.build, `EN PIE <b>${standing}</b> · DEMOLIDO <b>${Math.round(fracGone() * 100)}%</b>`);
+  const df = G.debrisBar / P.debrisMax;
+  H.debrisFill.style.height = (df * 100).toFixed(1) + '%';
+  H.debris.classList.toggle('warn', df >= 0.7);
+  if (G.combo >= 2 && G.mode === 'play') {
+    setText('combo', H.combo, `COMBO ×${G.combo}<small>PUNTOS ×${mult()}</small>`);
+    H.combo.style.opacity = 1; H.combo.style.transform = `scale(${(1 + Math.min(0.6, G.combo * 0.03)).toFixed(2)})`;
+  } else H.combo.style.opacity = 0;
+  let hint = '';
+  if (G.mode === 'play') {
+    if (G.tiltT > 0) hint = '<span style="color:#c8553d">TILT · aletas bloqueadas</span>';
+    else if (G.ballState === 'lane') hint = `Mantén <b style="color:#ffd23f">ESPACIO</b> (o clic derecho) y suelta para lanzar<div id="hCharge"><i style="width:${(G.charge * 100).toFixed(0)}%"></i></div>`;
+    else if (G.saveT > 0) hint = `<span style="color:#2de2e6">BOLA PROTEGIDA ${Math.ceil(G.saveT)}</span>`;
+  }
+  if (G.ballState === 'lane' && G.mode === 'play') { H.hint.innerHTML = hint; HC.hint = null; }
+  else setText('hint', H.hint, hint);
+}
+
+function render(dt, raw) {
+  const vdt = dt > 0 ? dt : raw * 0.3; // durante el hit stop las partículas siguen, más lentas
+  updateParticles(vdt);
+  updateBuildings(vdt);
+  updateDebrisMesh(vdt);
+  updateActors(vdt, raw);
+  updateFloatTexts(raw);
+  updateCamera(raw);
+  updateHud();
+  music(raw);
+  skyMat.uniforms.uTime.value = J.time;
+  composer.render();
+  if (!window.__lab.ready) window.__lab.ready = true;
+}
+
+// ===================== Entrada =====================
+const LEFT_KEYS = ['KeyZ', 'ArrowLeft', 'ShiftLeft'], RIGHT_KEYS = ['KeyM', 'ArrowRight', 'ShiftRight', 'Slash'];
+function setFlipper(i, on) {
+  const f = flippers[i];
+  if (f.pressed === on) return;
+  f.pressed = on;
+  if (G.mode !== 'play') return;
+  if (on) { if (G.tiltT <= 0) { S.flip(); f.sq = 1; } }
+  else S.flipDown();
+}
+function chargeStart() { if (G.ballState === 'lane' && G.mode === 'play') { G.charging = true; return true; } return false; }
+function chargeEnd() { if (G.charging) launch(); }
+
+window.addEventListener('keydown', e => {
+  if (window.labPaused || isUi(e)) return;
+  const c = e.code;
+  if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault();
+  if (c === 'KeyR') { restart(); return; }
+  if (G.mode === 'title') { if (c === 'Space' || c === 'Enter') start(); return; }
+  if (G.mode === 'end') { if ((c === 'Space' || c === 'Enter') && G.endT > 0.9) restart(); return; }
+  if (LEFT_KEYS.includes(c)) setFlipper(0, true);
+  else if (RIGHT_KEYS.includes(c)) setFlipper(1, true);
+  else if (c === 'Space' && !e.repeat) { if (!chargeStart()) nudge(); }
+});
+window.addEventListener('keyup', e => {
+  const c = e.code;
+  if (LEFT_KEYS.includes(c)) setFlipper(0, false);
+  else if (RIGHT_KEYS.includes(c)) setFlipper(1, false);
+  else if (c === 'Space') chargeEnd();
+});
+// mousedown/mouseup: cada botón dispara su propio evento (pointerdown no lo hace con botones a la vez)
+window.addEventListener('mousedown', e => {
+  if (window.labPaused || isUi(e)) return;
+  if (G.mode === 'title') { start(); return; }
+  if (G.mode === 'end') { if (G.endT > 0.9) restart(); return; }
+  if (e.button === 0) setFlipper(0, true);
+  else if (e.button === 2) { setFlipper(1, true); chargeStart(); }
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) setFlipper(0, false);
+  else if (e.button === 2) { setFlipper(1, false); chargeEnd(); }
+});
+window.addEventListener('contextmenu', e => { if (!isUi(e)) e.preventDefault(); });
+window.addEventListener('blur', () => { setFlipper(0, false); setFlipper(1, false); if (G) G.charging = false; });
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+});
+
+// ===================== Arranque =====================
+J.shakeMax = 0.6;
+newGame();
+Object.defineProperty(window.__lab, 'G', { get: () => G, configurable: true });
+Object.assign(window.__lab, { P, newGame, start, restart, buildings, ball, flippers });
+runLoop(update, render);
+</script>
+</body>
+</html>
