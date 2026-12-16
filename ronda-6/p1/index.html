@@ -1,0 +1,2478 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>P1 · Enjambre Bombero</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#1b140c}
+  canvas{display:block;cursor:none}
+  #flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:5}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:system-ui,sans-serif;color:#fff}
+  /* HUD grande y mínimo, con la paleta del juego */
+  #vig{position:fixed;inset:0;pointer-events:none;z-index:4;background:radial-gradient(ellipse at 50% 55%,transparent 55%,rgba(27,20,12,.55) 100%)}
+  #heat{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,90,31,.55) 100%)}
+  #hud{--u:min(1vw,1.78vh);font-family:'Arial Black','Segoe UI Black',Impact,system-ui,sans-serif;font-weight:900;color:#fff1c1}
+  .ink{text-shadow:0 calc(var(--u)*.3) 0 #1b140c,0 0 calc(var(--u)*1.1) rgba(27,20,12,.85)}
+  .bar{height:max(6px,calc(var(--u)*.9));background:rgba(27,20,12,.75);border:2px solid #1b140c;border-radius:99px;overflow:hidden;box-shadow:0 calc(var(--u)*.25) 0 rgba(27,20,12,.6)}
+  .bar i{display:block;height:100%;width:100%;border-radius:99px;transform-origin:left;transition:width .15s}
+  #beeBox{position:absolute;left:calc(var(--u)*1.8);top:calc(var(--u)*1.3);width:calc(var(--u)*22);min-width:150px}
+  #beeBox .n{display:flex;align-items:baseline;gap:calc(var(--u)*.6);font-size:max(22px,calc(var(--u)*3.8));line-height:1;color:#ffb000}
+  #beeBox .n small{font-size:.42em;letter-spacing:.18em;color:#fff1c1}
+  #beeBox .n .hex{display:inline-block;width:.8em;height:.8em;background:#ffb000;clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0 50%);box-shadow:0 0 10px #ffb000;align-self:center}
+  #beeBar{background:linear-gradient(90deg,#ffb000,#fff1c1)}
+  #waterRow{font-size:max(10px,calc(var(--u)*1.3));letter-spacing:.14em;margin-top:calc(var(--u)*.6);color:#bfe6ff}
+  #waterRow b{color:#fff1c1}
+  #hiveRow{margin-top:calc(var(--u)*1);font-size:max(10px,calc(var(--u)*1.3));letter-spacing:.18em}
+  #hiveRow.hot{color:#ff5a1f;animation:blink .45s steps(2) infinite}
+  #hiveBar{background:linear-gradient(90deg,#ffb000,#ff5a1f);width:0}
+  #rainBox{position:absolute;left:50%;top:calc(var(--u)*1.2);transform:translateX(-50%);text-align:center;white-space:nowrap;width:calc(var(--u)*30);min-width:200px}
+  #rainBox .l{font-size:max(11px,calc(var(--u)*1.55));letter-spacing:.2em}
+  #rainBox .l b{color:#bfe6ff;font-size:1.5em;letter-spacing:.06em;margin-left:.3em}
+  #rainBox .bar{margin-top:calc(var(--u)*.5)}
+  #rainBar{background:linear-gradient(90deg,#6b7a8f,#bfe6ff);width:0}
+  #scoreBox{position:absolute;right:calc(var(--u)*1.8);top:calc(var(--u)*1.1);text-align:right}
+  #scoreBox .f{font-size:max(12px,calc(var(--u)*1.7));letter-spacing:.18em}
+  #scoreBox .f b{font-size:1.9em;color:#7fd35a;letter-spacing:0;margin-left:.2em}
+  #scoreBox .f b.lo{color:#ff5a1f}
+  #scoreBox .s{font-size:max(18px,calc(var(--u)*3));line-height:1.05;color:#ffb000}
+  #scoreBox .c{font-size:max(13px,calc(var(--u)*2.2));color:#fff1c1;min-height:1.3em;transform-origin:right center}
+  #scoreBox .c.pop{animation:cpop .18s ease-out}
+  @keyframes cpop{from{transform:scale(1.5)}to{transform:scale(1)}}
+  #windBox{position:absolute;right:calc(var(--u)*1.8);top:calc(var(--u)*13);display:flex;align-items:center;gap:calc(var(--u)*.8);font-size:max(10px,calc(var(--u)*1.3));letter-spacing:.2em}
+  #windBox .dial{position:relative;width:max(38px,calc(var(--u)*6));height:max(38px,calc(var(--u)*6));border-radius:50%;background:rgba(27,20,12,.7);border:2px solid #fff1c1;box-shadow:0 calc(var(--u)*.3) 0 #1b140c}
+  #windBox .dial i{position:absolute;left:50%;top:50%;width:62%;height:max(5px,calc(var(--u)*.8));margin-top:calc(max(5px,calc(var(--u)*.8))/-2);transform-origin:0 50%;border-radius:4px;background:#fff1c1;clip-path:polygon(0 30%,70% 30%,70% 0,100% 50%,70% 100%,70% 70%,0 70%)}
+  #windBox .dial i#windGhost{background:#ff5a1f;opacity:0;animation:blink .35s steps(2) infinite}
+  #windBox.warn{color:#ff5a1f}
+  #tut{position:absolute;left:50%;bottom:calc(var(--u)*3);transform:translateX(-50%);padding:calc(var(--u)*.9) calc(var(--u)*2);max-width:62vw;
+    background:rgba(27,20,12,.82);border:2px solid #ffb000;border-radius:calc(var(--u)*.8);font-size:max(12px,calc(var(--u)*1.9));letter-spacing:.05em;
+    opacity:0;transition:opacity .25s;box-shadow:0 calc(var(--u)*.4) 0 rgba(255,176,0,.35);text-align:center;line-height:1.35}
+  #tut.on{opacity:1}
+  #tut b{color:#ffb000}
+  #tut .bar{height:3px;border:0;margin-top:.45em;background:rgba(255,241,193,.15)}
+  #tut .bar i{background:#ffb000}
+  #help{position:absolute;left:calc(var(--u)*1.8);top:calc(var(--u)*19);font-size:max(10px,calc(var(--u)*1.3));line-height:1.65;letter-spacing:.06em;
+    background:rgba(27,20,12,.72);padding:calc(var(--u)*.7) calc(var(--u)*1.1);border-left:3px solid #ffb000;transition:opacity .6s;font-family:system-ui,sans-serif;font-weight:700;max-width:34vw}
+  #help.off{opacity:0}
+  #help b{color:#ffb000}
+  /* carteles grandes: franja superior, bajo el marcador central (nunca tapan el enjambre) */
+  #big{position:absolute;left:0;right:0;top:calc(var(--u)*7.4);text-align:center;opacity:0;transform:scale(.8);transition:opacity .15s,transform .22s cubic-bezier(.3,1.7,.5,1)}
+  #big.on{opacity:1;transform:scale(1)}
+  #hud.boss #big{top:calc(var(--u)*11.5)}
+  #big .t{font-size:max(22px,calc(var(--u)*4.1));letter-spacing:.06em;color:#fff1c1;text-shadow:0 calc(var(--u)*.42) 0 #ffb000,0 calc(var(--u)*.8) 0 #1b140c,0 0 calc(var(--u)*3) rgba(255,176,0,.7)}
+  #big.fire .t{text-shadow:0 calc(var(--u)*.42) 0 #ff5a1f,0 calc(var(--u)*.8) 0 #1b140c,0 0 calc(var(--u)*3) rgba(255,90,31,.8)}
+  #big.cool .t{text-shadow:0 calc(var(--u)*.42) 0 #6b7a8f,0 calc(var(--u)*.8) 0 #1b140c,0 0 calc(var(--u)*3) rgba(191,230,255,.7)}
+  #big .s{font-size:max(11px,calc(var(--u)*1.45));letter-spacing:.28em;color:#ffb000;margin-top:.3em}
+  #rainBox .m,#bossBox .m{font-size:max(9px,calc(var(--u)*1.15));letter-spacing:.32em;color:#ffb000;margin-bottom:calc(var(--u)*.35)}
+  #farmRow,#queenRow{font-size:max(10px,calc(var(--u)*1.3));letter-spacing:.16em;margin-top:calc(var(--u)*.4);color:#fff1c1}
+  #farmRow b{color:#7fd35a;font-size:1.3em}#farmRow b.lo{color:#ff5a1f}
+  #queenRow b{color:#ffb000}
+  #windL{transition:color .2s}
+  #bossBox{position:absolute;left:50%;top:calc(var(--u)*1.2);transform:translateX(-50%);text-align:center;display:none;width:calc(var(--u)*40);min-width:260px}
+  #bossBox .m{color:#ff5a1f;font-size:max(11px,calc(var(--u)*1.55))}
+  #bossBox .pips{display:flex;justify-content:center;gap:calc(var(--u)*.55);margin-top:calc(var(--u)*.4)}
+  #bossBox .pips i{width:max(16px,calc(var(--u)*2.8));height:max(9px,calc(var(--u)*1.4));border-radius:50%;border:2px solid #1b140c;background:#ff5a1f;box-shadow:0 0 calc(var(--u)*1.1) #ff5a1f;transition:all .2s}
+  #bossBox .pips i.off{background:rgba(27,20,12,.7);box-shadow:none;transform:scale(.65)}
+  #bossBox .pips i.wet{background:#bfe6ff;box-shadow:0 0 calc(var(--u)*1.1) #bfe6ff}
+  #bossBox .w{font-size:max(10px,calc(var(--u)*1.3));color:#bfe6ff;letter-spacing:.2em;margin-top:calc(var(--u)*.5);min-height:1.2em}
+  #up{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;
+    background:radial-gradient(ellipse at center,rgba(27,20,12,.45),rgba(27,20,12,.88))}
+  #up.on{display:flex}
+  #up .h{font-size:max(24px,calc(var(--u)*4.6));color:#fff1c1;text-shadow:0 calc(var(--u)*.45) 0 #ffb000,0 calc(var(--u)*.9) 0 #1b140c}
+  #up .sub{font-family:system-ui,sans-serif;font-weight:700;font-size:max(12px,calc(var(--u)*1.6));color:#fff1c1;margin-top:calc(var(--u)*.6);opacity:.92;text-align:center}
+  #up .sub b{color:#ffb000}
+  #up .row{display:flex;gap:calc(var(--u)*2);margin-top:calc(var(--u)*2.4)}
+  #up .card{width:calc(var(--u)*21);min-width:140px;background:rgba(27,20,12,.93);border:3px solid #ffb000;border-radius:calc(var(--u)*1.2);padding:calc(var(--u)*1.5) calc(var(--u)*1.4);
+    text-align:center;cursor:pointer;box-shadow:0 calc(var(--u)*.7) 0 rgba(255,176,0,.35);transition:transform .12s,box-shadow .12s;animation:cardIn .4s cubic-bezier(.3,1.6,.5,1) both}
+  #up .card:hover{transform:translateY(calc(var(--u)*-.8)) scale(1.04);box-shadow:0 calc(var(--u)*1.4) 0 rgba(255,176,0,.55)}
+  #up .card .k{font-size:max(10px,calc(var(--u)*1.2));color:#1b140c;background:#ffb000;border-radius:99px;display:inline-block;padding:.05em .7em;letter-spacing:.1em}
+  #up .card svg{display:block;margin:calc(var(--u)*.9) auto;width:calc(var(--u)*7.5);height:calc(var(--u)*7.5);min-width:48px;min-height:48px}
+  #up .card .n{font-size:max(15px,calc(var(--u)*2.15));color:#ffb000}
+  #up .card .d{font-family:system-ui,sans-serif;font-weight:700;font-size:max(11px,calc(var(--u)*1.32));color:#fff1c1;margin-top:calc(var(--u)*.6);line-height:1.35}
+  @keyframes cardIn{from{opacity:0;transform:translateY(calc(var(--u)*4)) scale(.85)}}
+  #up .next{margin-top:calc(var(--u)*2.2);font-size:max(11px,calc(var(--u)*1.45));letter-spacing:.25em;color:#ffb000;animation:blink 1s steps(2) infinite}
+  #floats{position:absolute;inset:0;overflow:hidden}
+  .ft{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;letter-spacing:.03em}
+  #title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding-left:calc(var(--u)*5);
+    background:linear-gradient(90deg,rgba(27,20,12,.86),rgba(27,20,12,.5) 42%,transparent 68%);transition:opacity .35s}
+  #title.off,#end.off{opacity:0}
+  #title .tag{font-size:max(10px,calc(var(--u)*1.35));letter-spacing:.45em;color:#ffb000}
+  #title h1{margin:calc(var(--u)*.5) 0 0;font-size:max(40px,calc(var(--u)*9.4));letter-spacing:-.01em;line-height:.9;color:#fff1c1;
+    text-shadow:0 calc(var(--u)*.5) 0 #ffb000,0 calc(var(--u)*1.05) 0 #1b140c,0 0 calc(var(--u)*5) rgba(255,176,0,.55)}
+  #title h1 em{font-style:normal;color:#ffb000;text-shadow:0 calc(var(--u)*.5) 0 #ff5a1f,0 calc(var(--u)*1.05) 0 #1b140c,0 0 calc(var(--u)*5) rgba(255,90,31,.6)}
+  #title .pitch{margin-top:calc(var(--u)*1.6);font-family:system-ui,sans-serif;font-weight:700;font-size:max(12px,calc(var(--u)*1.9));color:#fff1c1;max-width:min(58vw,calc(var(--u)*56))}
+  #title .ctl{margin-top:calc(var(--u)*1.5);display:grid;grid-template-columns:auto auto;gap:calc(var(--u)*.35) calc(var(--u)*1.6);font-family:system-ui,sans-serif;font-weight:700;
+    font-size:max(10px,calc(var(--u)*1.35));background:rgba(27,20,12,.72);max-width:min(58vw,calc(var(--u)*60));padding:calc(var(--u)*1) calc(var(--u)*1.8);border-top:3px solid #ffb000}
+  #title .ctl b{color:#ffb000;text-align:right}
+  #title .go{margin-top:calc(var(--u)*2);font-size:max(15px,calc(var(--u)*2.5));letter-spacing:.2em;color:#ffb000;animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:.3}}
+  #end{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(27,20,12,.5);transition:opacity .4s}
+  #end .card{text-align:center;background:rgba(27,20,12,.9);border:3px solid #ffb000;padding:calc(var(--u)*2.4) calc(var(--u)*4);box-shadow:0 calc(var(--u)*.8) 0 rgba(255,176,0,.4);max-width:80vw}
+  #end.lose .card{border-color:#ff5a1f;box-shadow:0 calc(var(--u)*.8) 0 rgba(255,90,31,.4)}
+  #end h2{margin:0;font-size:max(28px,calc(var(--u)*5.8));color:#fff1c1;text-shadow:0 calc(var(--u)*.5) 0 #ffb000}
+  #end.lose h2{text-shadow:0 calc(var(--u)*.5) 0 #ff5a1f}
+  #end .why{font-family:system-ui,sans-serif;font-weight:700;font-size:max(12px,calc(var(--u)*1.7));margin-top:calc(var(--u)*.6);color:#fff1c1;opacity:.85}
+  #end .sc{font-size:max(26px,calc(var(--u)*5));color:#ffb000;margin-top:calc(var(--u)*.8)}
+  #end .st{font-family:system-ui,sans-serif;font-weight:700;font-size:max(12px,calc(var(--u)*1.7));letter-spacing:.06em;margin-top:calc(var(--u)*1);line-height:1.7}
+  #end .st b{color:#ffb000}
+  #end .r{margin-top:calc(var(--u)*1.8);font-size:max(14px,calc(var(--u)*2.2));letter-spacing:.2em;color:#ffb000;animation:blink 1s steps(2) infinite}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="vig"></div><div id="heat"></div>
+<div id="flash"></div>
+<div id="hud">
+  <div id="floats"></div>
+  <div id="beeBox" class="play ink">
+    <div class="n"><i class="hex"></i><span id="beeN">0</span><small>ABEJAS</small></div>
+    <div class="bar"><i id="beeBar"></i></div>
+    <div id="waterRow">CON AGUA <b id="waterN">0</b></div>
+    <div id="queenRow" style="display:none">REINA · <b id="queenN">0</b> ABEJAS</div>
+    <div id="hiveRow">COLMENA · CALOR</div>
+    <div class="bar"><i id="hiveBar"></i></div>
+  </div>
+  <div id="rainBox" class="play ink"><div class="m" id="mapName">1 / 4 · PINAR</div><div class="l">LA LLUVIA LLEGA EN<b id="rainT">0:55</b></div><div class="bar"><i id="rainBar"></i></div></div>
+  <div id="bossBox" class="ink"><div class="m">TORNADO DE FUEGO</div><div class="pips" id="pips"></div><div class="w" id="bossW"></div></div>
+  <div id="scoreBox" class="play ink"><div class="f">BOSQUE<b id="forestP">100%</b></div><div id="farmRow" style="display:none">GRANJAS <b id="farmN">3/3</b></div><div class="s" id="score">0</div><div class="c" id="combo"></div></div>
+  <div id="windBox" class="play ink"><span id="windL">VIENTO</span><div class="dial"><i id="windGhost"></i><i id="windArrow"></i></div></div>
+  <div id="tut" class="ink"><span id="tutTxt"></span><div class="bar"><i id="tutBar"></i></div></div>
+  <div id="help" class="off"><b>Ratón</b> guía el enjambre · <b>Clic izq.</b> suelta el agua · <b>Clic der.</b> (mantener) bola<br><b>ESPACIO</b> picado · <b>R</b> reinicia · <b>P</b> puntuar</div>
+  <div id="big"><div class="t" id="bigT"></div><div class="s" id="bigS"></div></div>
+  <div id="title">
+    <div class="tag ink">TRES BOSQUES · UNA COLMENA · LA GRAN TORMENTA SECA</div>
+    <h1>Enjambre<br><em>Bombero</em></h1>
+    <div class="pitch ink">Diriges un enjambre de abejas cargadas de rocío: salva tres bosques del fuego, mejora tu colmena entre uno y otro y aguanta la gran tormenta seca y su tornado de fuego.</div>
+    <div class="ctl">
+      <b>Ratón</b><span>guía el enjambre (te sigue con inercia)</span>
+      <b>Clic izq.</b><span>suelta el agua donde marca el anillo</span>
+      <b>Río / charcos</b><span>vuela por encima para recargar gotas</span>
+      <b>Clic der.</b><span>mantener: bola apretada, cruza el humo sin perder abejas</span>
+      <b>ESPACIO</b><span>picado rápido · en bola, golpea al tornado</span>
+      <b>Entre bosques</b><span>elige 1 de 3 mejoras de colmena</span>
+      <b>R · P</b><span>reinicia · puntuar</span>
+    </div>
+    <div class="go ink">Clic o ESPACIO para empezar</div>
+  </div>
+  <div id="up"><div class="h ink" id="upH">¡PINAR A SALVO!</div><div class="sub ink" id="upS"></div><div class="row" id="upRow"></div><div class="next ink">ELIGE UNA MEJORA · CLIC O TECLAS 1 · 2 · 3</div></div>
+  <div id="end" class="off" style="display:none"><div class="card">
+    <h2 id="endT">¡COLMENA A SALVO!</h2><div class="why" id="endW"></div><div class="sc" id="endS">0</div><div class="st" id="endSt"></div><div class="r">R para reintentar</div>
+  </div></div>
+</div>
+<script>
+// ===== Núcleo 3D del laboratorio (ronda 2): juice + sonido + bucle. Todo local, sin servidores =====
+// J: estado de juice independiente del render. El juego aplica J.shakeOffset() a la cámara.
+const J = {
+  trauma: 0, shakeMax: 0.6, hitstop: 0, slowT: 0, slowScale: 0.3, flashT: 0, flashMax: 0, dirX: 0, dirY: 0, time: 0,
+  shake(t, dx = 0, dy = 0) { this.trauma = Math.min(1, this.trauma + t); const l = Math.hypot(dx, dy) || 1; this.dirX = dx / l; this.dirY = dy / l; },
+  stop(ms) { this.hitstop = Math.max(this.hitstop, ms / 1000); },
+  slow(ms, scale = 0.3) { this.slowT = Math.max(this.slowT, ms / 1000); this.slowScale = scale; },
+  // destello de pantalla completa: usa el div #flash (color CSS)
+  flash(ms, color = '#fff', alpha = 0.55) {
+    this.flashT = this.flashMax = ms / 1000;
+    const f = document.getElementById('flash'); if (f) { f.style.background = color; f.dataset.a = alpha; }
+  },
+  update(dt) {
+    this.time += dt;
+    this.trauma = Math.max(0, this.trauma - dt * 1.4);
+    this.slowT = Math.max(0, this.slowT - dt);
+    this.flashT = Math.max(0, this.flashT - dt);
+    const f = document.getElementById('flash');
+    if (f) f.style.opacity = this.flashMax > 0 ? (this.flashT / this.flashMax) * (+f.dataset.a || 0.5) : 0;
+  },
+  // desplazamiento de cámara (unidades del mundo) para aplicar tras colocar la cámara
+  shakeOffset() {
+    const k = this.trauma * this.trauma * this.shakeMax, t = this.time;
+    if (k < 1e-4) return { x: 0, y: 0, z: 0, roll: 0 };
+    return {
+      x: (Math.sin(t * 91.7) + Math.sin(t * 37.3) * 0.5) * k * 0.6 + this.dirX * k * 0.5,
+      y: (Math.cos(t * 83.1) + Math.cos(t * 41.9) * 0.5) * k * 0.6 + this.dirY * k * 0.5,
+      z: Math.sin(t * 61.3) * k * 0.3, roll: Math.sin(t * 53) * k * 0.05
+    };
+  }
+};
+
+// ===== Sonido sintetizado (WebAudio). Se activa con el primer clic o tecla =====
+const SFX = {
+  ctx: null, master: null, muted: false,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain(); this.master.gain.value = 0.35;
+    this.master.connect(this.ctx.destination);
+  },
+  // tono con deslizamiento de frecuencia
+  tone(f0, f1, dur, type = 'sine', vol = 0.5, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  },
+  // ruido filtrado (golpes, salpicaduras, viento)
+  noise(dur, vol = 0.4, freq = 1200, type = 'lowpass', delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay, n = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    s.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = vol;
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t);
+  },
+  // variación de tono aleatoria ±10 %
+  vary(f) { return f * (0.9 + Math.random() * 0.2); }
+};
+
+// Variante para música/ambiente: nota con envolvente suave
+SFX.pad = function (f, dur, vol = 0.08, type = 'triangle', delay = 0) {
+  if (!this.ctx || this.muted) return;
+  const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+};
+window.addEventListener('pointerdown', () => SFX.init(), true);
+window.addEventListener('keydown', () => SFX.init(), true);
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)); // suavizado independiente de los FPS
+
+// Bucle principal: respeta la pausa del panel, el hit stop y la cámara lenta.
+// update(dt) = lógica; render(dt, rawDt) = dibujo (sigue durante el hit stop para que se vea el impacto).
+function runLoop(update, render) {
+  let last = performance.now();
+  function frame(now) {
+    const raw = Math.min(0.05, (now - last) / 1000); last = now;
+    let dt = 0;
+    if (!window.labPaused) {
+      J.update(raw);
+      if (J.hitstop > 0) J.hitstop -= raw;
+      else { dt = J.slowT > 0 ? raw * J.slowScale : raw; update(dt); }
+    }
+    render(dt, raw);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ¿El evento viene del panel de puntuación?
+const isUi = e => !!(e.target && e.target.closest && e.target.closest('#labBtn,#labOv'));
+
+// ===== Diagnóstico (solo con ?debug en la URL): errores, WebGL y FPS en pantalla =====
+(function () {
+  if (!/[?&]debug/.test(location.search)) return;
+  const box = document.createElement('pre');
+  box.id = 'labDebug';
+  box.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99;max-width:60vw;max-height:60vh;overflow:auto;margin:0;padding:6px 8px;background:#000c;color:#7f7;font:11px/1.3 monospace;white-space:pre-wrap;pointer-events:none';
+  const lines = []; const log = s => { lines.push(String(s).slice(0, 400)); if (lines.length > 30) lines.shift(); };
+  window.addEventListener('error', e => log('ERR ' + (e.message || (e.target && (e.target.src || e.target.href)) || e)), true);
+  window.addEventListener('unhandledrejection', e => log('REJ ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+  const ce = console.error.bind(console), cw = console.warn.bind(console);
+  console.error = (...a) => { log('cerr ' + a.join(' ')); ce(...a); };
+  console.warn = (...a) => { log('cwarn ' + a.join(' ')); cw(...a); };
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    log('webgl2: ' + (gl ? 'sí' : 'NO') + (ext ? ' · ' + gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''));
+  } catch (e) { log('webgl err ' + e); }
+  let frames = 0, last = performance.now(), fps = 0;
+  (function tick(now) { frames++; if (now - last > 1000) { fps = frames; frames = 0; last = now; }
+    const L = window.__lab, G = L && (() => { try { return L.G; } catch (e) { return null; } })();
+    box.textContent = `FPS ${fps} · lab ${L ? 'ok' : 'NO'} · ready ${L && L.ready} · modo ${G && (G.mode || G.state)}\n` + lines.join('\n');
+    requestAnimationFrame(tick); })(performance.now());
+  const add = () => document.body ? document.body.appendChild(box) : setTimeout(add, 50); add();
+})();
+
+// Config del panel de puntuación (paleta del juego)
+window.LAB_CFG = { id: 'P1', ronda: 6, nombre: 'Enjambre Bombero v2', theme: { bg: '#1b140c', card: '#2a2116', text: '#fff1c1', accent: '#ffb000' } };
+</script>
+<script>
+// ===== Panel de puntuación del laboratorio =====
+// No envía nada a ningún servidor: solo copia un texto al portapapeles.
+(function () {
+  const cfg = window.LAB_CFG;
+  const th = cfg.theme;
+  window.labPaused = false;
+
+  const css = `
+  #labBtn{position:fixed;right:16px;bottom:16px;z-index:50;padding:10px 16px;border-radius:999px;
+    border:2px solid ${th.accent};background:${th.bg};color:${th.text};font:700 15px system-ui,sans-serif;
+    cursor:pointer;box-shadow:0 4px 0 ${th.accent}55;transition:transform .08s}
+  #labBtn:hover{transform:translateY(-2px)} #labBtn:active{transform:translateY(2px) scale(.96)}
+  #labOv{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:#000a}
+  #labOv.on{display:grid}
+  #labCard{width:min(440px,94vw);max-height:94vh;overflow:auto;background:${th.card};color:${th.text};
+    border:3px solid ${th.accent};border-radius:16px;padding:18px 20px;font:15px system-ui,sans-serif;
+    box-shadow:0 10px 0 ${th.accent}44;animation:labPop .18s cubic-bezier(.3,1.6,.6,1)}
+  @keyframes labPop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  #labCard h2{margin:0 0 4px;font-size:20px;color:${th.accent}}
+  #labCard .sub{opacity:.75;margin-bottom:12px;font-size:13px}
+  .labRow{display:grid;grid-template-columns:110px 1fr 28px;align-items:center;gap:8px;margin:6px 0}
+  .labRow input{accent-color:${th.accent};width:100%}
+  .labRow b{text-align:right;color:${th.accent}}
+  .labSeg{display:flex;gap:6px;margin:10px 0}
+  .labSeg button,.labAct button,#labCopy,#labClose{flex:1;padding:9px 6px;border-radius:10px;cursor:pointer;
+    border:2px solid ${th.accent}88;background:transparent;color:${th.text};font:700 14px system-ui,sans-serif}
+  .labSeg button.sel,.labAct button.sel{background:${th.accent};color:${th.bg};border-color:${th.accent}}
+  .labAct{display:flex;gap:6px;margin:10px 0}
+  #labCom{width:100%;box-sizing:border-box;min-height:64px;border-radius:10px;padding:8px;resize:vertical;
+    background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;font:14px system-ui,sans-serif}
+  #labCopy{width:100%;margin-top:10px;background:${th.accent};color:${th.bg};border-color:${th.accent};font-size:16px}
+  #labClose{width:100%;margin-top:6px}
+  #labOut{margin-top:8px;font-size:12px;opacity:.85;word-break:break-word;min-height:1em}
+  #labSel{width:100%;padding:6px;border-radius:8px;background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;margin-bottom:8px}
+  .labLbl{font-weight:700;margin-top:8px}`;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  const btn = document.createElement('button');
+  btn.id = 'labBtn'; btn.type = 'button'; btn.textContent = '📝 Puntuar';
+  document.body.appendChild(btn);
+
+  const KEYS = ['Diversión', 'Juice', 'Controles', 'Visual', 'Setting', 'Originalidad'];
+  const ov = document.createElement('div'); ov.id = 'labOv';
+  const opts = cfg.options || null;
+  ov.innerHTML = `<div id="labCard" role="dialog" aria-label="Puntuar">
+    <h2 id="labTitle"></h2><div class="sub">El panel no envía nada: solo copia el texto para pegarlo en Duet.</div>
+    ${opts ? '<select id="labSel"></select>' : ''}
+    ${KEYS.map((k, i) => `<div class="labRow"><span>${k}</span><input type="range" min="1" max="10" value="5" data-i="${i}"><b>5</b></div>`).join('')}
+    <div class="labLbl">¿Otra partida?</div>
+    <div class="labSeg" id="labAgain"><button type="button" data-v="sí">Sí</button><button type="button" data-v="no">No</button></div>
+    <div class="labLbl">Comentario</div>
+    <textarea id="labCom" placeholder="Qué te gustó, qué cambiarías…"></textarea>
+    <div class="labLbl">Acción</div>
+    <div class="labAct" id="labAct"><button type="button" data-v="mantener">🟢 Mantener</button><button type="button" data-v="archivar">📦 Archivar</button><button type="button" data-v="borrar">🗑️ Borrar</button></div>
+    <button type="button" id="labCopy">Copiar para Duet</button>
+    <button type="button" id="labClose">Volver (P / Esc)</button>
+    <div id="labOut"></div></div>`;
+  document.body.appendChild(ov);
+
+  const $ = s => ov.querySelector(s);
+  const state = { vals: [5, 5, 5, 5, 5, 5], again: null, action: null, cur: opts ? opts[0] : cfg };
+  if (opts) {
+    $('#labSel').innerHTML = opts.map((o, i) => `<option value="${i}">${o.id} · Ronda ${o.ronda} — ${o.nombre}</option>`).join('');
+    $('#labSel').addEventListener('change', e => { state.cur = opts[+e.target.value]; title(); });
+  }
+  function title() { $('#labTitle').textContent = `Puntuar ${state.cur.id} · Ronda ${state.cur.ronda}`; }
+  title();
+
+  ov.querySelectorAll('.labRow input').forEach(inp => inp.addEventListener('input', e => {
+    const i = +e.target.dataset.i; state.vals[i] = +e.target.value;
+    e.target.parentElement.querySelector('b').textContent = e.target.value;
+  }));
+  function seg(id, key) {
+    $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      state[key] = b.dataset.v;
+      $(id).querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    }));
+  }
+  seg('#labAgain', 'again'); seg('#labAct', 'action');
+
+  // Texto con el formato exacto pedido
+  function buildText() {
+    const n = state.cur.id.replace(/^P/i, ''), v = state.vals;
+    const com = ($('#labCom').value || '').replace(/\s+/g, ' ').trim() || '-';
+    return `P${n} R${state.cur.ronda}: Diversión ${v[0]}, Juice ${v[1]}, Controles ${v[2]}, Visual ${v[3]}, ` +
+      `Setting ${v[4]}, Originalidad ${v[5]}, Otra partida: ${state.again}. Comentario: ${com} → ${state.action}`;
+  }
+  window.labBuildText = buildText;
+
+  async function copy() {
+    const out = $('#labOut');
+    if (!state.again || !state.action) { out.textContent = '⚠️ Elige "¿Otra partida?" y una acción.'; return; }
+    const txt = buildText();
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    out.textContent = (ok ? '✅ Copiado. Pégalo en Duet: ' : '⚠️ No pude copiar; selecciónalo a mano: ') + txt;
+    window.labLastCopy = txt;
+    try { localStorage.setItem(`lab-puntuado-${state.cur.id}-R${state.cur.ronda}`, '1'); } catch (e) { /* sin almacenamiento local */ }
+    if (window.onLabCopied) window.onLabCopied(state.cur.id);
+  }
+  $('#labCopy').addEventListener('click', copy);
+
+  function open(o) {
+    if (o && opts) { const i = opts.findIndex(x => x.id === o.id && x.ronda === o.ronda); if (i >= 0) { $('#labSel').value = i; state.cur = opts[i]; title(); } }
+    ov.classList.add('on'); window.labPaused = true;
+    if (window.onLabPause) window.onLabPause(true);
+  }
+  function close() {
+    ov.classList.remove('on'); window.labPaused = false;
+    if (window.onLabPause) window.onLabPause(false);
+  }
+  window.LabPanel = { open, close, isOpen: () => ov.classList.contains('on') };
+  btn.addEventListener('click', e => { e.stopPropagation(); ov.classList.contains('on') ? close() : open(); btn.blur(); });
+  $('#labClose').addEventListener('click', close);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  ['mousedown', 'mouseup', 'click', 'pointerdown'].forEach(t => $('#labCard').addEventListener(t, e => e.stopPropagation()));
+  window.addEventListener('keydown', e => {
+    const typing = e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
+    if (typing && e.key !== 'Escape') { e.stopPropagation(); return; }
+    if (e.key === 'p' || e.key === 'P') { e.preventDefault(); ov.classList.contains('on') ? close() : open(); }
+    else if (e.key === 'Escape' && ov.classList.contains('on')) close();
+  }, true);
+})();
+
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// ===================== Parámetros de ajuste =====================
+const P = {
+  GW: 36, GD: 26,                       // rejilla del bosque (celdas de 1 m)
+  startBees: 250, maxBees: 300, beeCap: 470, respawnEvery: 0.9,
+  swarmK: 70, swarmC: 14, swarmMax: 17, ballMax: 12.5, deadZone: 0.2,
+  flyY: 3.2, drinkY: 0.85, looseR: 2.7, ballR: 0.8,
+  diveSpeed: 28, diveTime: 0.24, diveCd: 0.6, diveY: 1.5,
+  dropFall: 6, dropPower: 0.22, dropWet: 14, divePowerMul: 1.6, dropLead: 0.3,
+  beeDeathK: 0.16, ballProtect: 0.07, smokeSafe: 0.36,   // dificultad amable: el humo mata menos
+  fireTick: 0.1, spreadK: 0.08, coolK: 0.055, regrow: 0.35,
+  burnTree: 16, burnGrass: 6, burnFlower: 5, burnFarm: 20,
+  windMin: 0.5, windMax: 1.0, windEvery: [18, 24], windWarn: 3.5, windDrift: 2.2,
+  emberRate: 0.018, emberIgnite: 0.35, skyEmberIgnite: 0.7, catchPts: 60,
+  hiveR: 4.6, hiveHeatK: 0.02, hiveCool: 0.03,
+  winForest: 0.4, strikeEvery: [17, 11], cloudLead: 26,
+  comboTime: 7, flowerBees: 18, cellPts: 25, farmPts: 800,
+  queenBees: 45, queenMax: 9.5,
+  boss: { hp: 8, speed: 2.3, wetSpeed: 0.9, hitR: 2.7, igniteEvery: 0.4, emberEvery: 1.9, frontEvery: 12, hiveHeat: 0.07, burnBees: 0.9 },
+  bloom: { strength: 0.5, radius: 0.5, threshold: 0.95 }, exposure: 0.92,
+  // cámara que acompaña al enjambre: sigue la mitad de su recorrido, amortiguada (no marea)
+  cam: { h: 10.5, d: 24, fov: 54, follow: 0.5, boundX: 9, boundZ0: -8, boundZ1: 5, k: 3 },
+};
+
+// ===================== Errores para pruebas =====================
+const LAB = window.__lab = window.__lab || {};
+LAB.errors = LAB.errors || [];
+window.addEventListener('error', e => LAB.errors.push(String(e.message || e)));
+window.addEventListener('unhandledrejection', e => LAB.errors.push(String(e.reason)));
+
+// ===================== Paleta =====================
+const C = { honey: 0xffb000, forest: 0x2f6b3a, fire: 0xff5a1f, smoke: 0x6b7a8f, light: 0xfff1c1, ink: 0x1b140c };
+const col = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
+const CS = {
+  honey: col(C.honey, 2.4), honeyL: col(0xffe08a, 2.2), fire: col(C.fire, 1.7), fireHot: col(0xffa040, 2.1), ember: col(0xff7a22, 3.5),
+  smoke: col(0x5b6676), smokeD: col(0x3a404a), smokeL: col(0x8995a6), steam: col(0xfff6e0, 1.05), light: col(C.light, 2.2), water: col(0xbfe6ff, 1.6),
+  pollen: col(0xffd23a, 2.4), dead: col(0x7a5a10), char: col(0x1a1410), petal: col(0xff8fb8, 1.6), white: col(0xffffff, 2.5), rain: col(0xa8b8cc)
+};
+
+// ===================== Render =====================
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = P.exposure;
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+const scene = new THREE.Scene();
+const FOG_DAY = new THREE.Color(0xeec394), FOG_RAIN = new THREE.Color(0x6c7684);
+scene.fog = new THREE.Fog(FOG_DAY.clone(), 48, 165);
+const camera = new THREE.PerspectiveCamera(P.cam.fov, innerWidth / innerHeight, 0.1, 900);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), P.bloom.strength, P.bloom.radius, P.bloom.threshold);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+function onResize() {
+  camera.aspect = innerWidth / innerHeight;
+  // en ventanas estrechas abrimos el FOV para que el bosque entero quepa
+  camera.fov = P.cam.fov * Math.max(1, 1.62 / camera.aspect);
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+}
+window.addEventListener('resize', onResize); onResize();
+
+// ===================== Utilidades =====================
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
+const dummy = new THREE.Object3D(); dummy.rotation.order = 'YXZ';
+const TAU = Math.PI * 2;
+const TMPC = new THREE.Color(), TMPC2 = new THREE.Color();
+const uTime = { value: 0 };
+let seed = 7;
+const srand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
+  return t;
+}
+const std = o => new THREE.MeshStandardMaterial(o);
+
+// ===================== Rejilla y mapas =====================
+const GW = P.GW, GD = P.GD, NC = GW * GD, HX = GW / 2, HZ = GD / 2;
+const cxOf = c => -HX + (c % GW) + 0.5, czOf = c => -HZ + Math.floor(c / GW) + 0.5;
+function cellAt(x, z) { const i = Math.floor(x + HX), j = Math.floor(z + HZ); if (i < 0 || j < 0 || i >= GW || j >= GD) return -1; return i + j * GW; }
+const T_GRASS = 0, T_TREE = 1, T_WATER = 2, T_PUDDLE = 3, T_ROCK = 4, T_HIVE = 5, T_FLOWER = 6, T_FARM = 7;
+const type = new Uint8Array(NC), fuelMax = new Float32Array(NC), burnT = new Float32Array(NC);
+const H = new Float32Array(NC), I = new Float32Array(NC), st = new Uint8Array(NC), W = new Float32Array(NC);
+const S = new Float32Array(NC), S2 = new Float32Array(NC), chr = new Float32Array(NC), inc = new Float32Array(NC);
+const pudOf = new Int8Array(NC).fill(-1), flowOf = new Int8Array(NC).fill(-1), farmOf = new Int8Array(NC).fill(-1);
+// Tres bosques y la gran tormenta seca (jefe). Colores de cielo en espacio de diseño (el shader los linealiza).
+const MAPS = [
+  { name: 'PINAR AL ATARDECER', short: 'PINAR', intro: 'APAGA EL FUEGO ANTES DE LA LLUVIA', rainAt: 55, trees: 'pine', dens: -0.45, ph: 0,
+    hive: { x: 13.2, z: 8.3 }, river: z => -5 + 3 * Math.sin((z + HZ) * 0.27) + 0.8 * Math.sin(z * 0.9), rw: 1.25,
+    puddles: [{ x: 6.5, z: -3.5, r: 1.45 }, { x: -13, z: -2.5, r: 1.35 }, { x: 2.8, z: 7.8, r: 1.3 }, { x: 12.2, z: -8.2, r: 1.3 }],
+    flowers: [{ x: 8.6, z: 11 }, { x: -12.5, z: 8 }, { x: 3.6, z: 1.6 }, { x: 1.8, z: -6.2 }], farms: [],
+    rocks: [{ x: -16, z: 11, r: 1.2 }, { x: 16.2, z: -11.3, r: 1.3 }, { x: -9.5, z: -11.5, r: 1.0 }, { x: 9.5, z: 3.8, r: 0.8 }],
+    fires: [{ x: 3, z: -10.2, r: 1.7 }, { x: -13.5, z: -8.5, r: 1.6 }], strike: { x: 8.2, z: 3.2 },
+    sky: { hor: [1, 0.9, 0.7], mid: [0.98, 0.62, 0.42], top: [0.4, 0.5, 0.78], sun: [-0.62, 0.16, -0.77], sunCol: [1, 0.72, 0.38], disk: 6, stars: 0, moon: 0, cloud: [1, 0.86, 0.7] },
+    fog: 0xeec394, rainFog: 0x6c7684, fogN: 48, fogF: 165, sunC: 0xffc98a, sunI: 2.5, hemiS: 0xffe2b0, hemiG: 0x3d4a26, hemiI: 1.05, fillC: 0xffe6c2, fillI: 0.75,
+    valley: 0x4a5c2c, mtn: [0x6f7a76, 0x55664a], far: 0x2c4a2a, wall: 0x7d7468, swarmL: [6, 9], exposure: 0.92,
+    ground: ['#93a04a', '#a8ad55', '#7f9240', '#b9b261', '#86983f'], grass: ['#b7b868', '#6f8536', '#c9c27a', '#59702e'] },
+  { name: 'HUERTO AL ATARDECER', short: 'HUERTO', intro: 'PROTEGE LAS TRES GRANJAS', rainAt: 60, trees: 'fruit', dens: 1.05, ph: 1.7,
+    hive: { x: -12.6, z: 7.6 }, river: z => 4.5 + 0.7 * Math.sin(z * 0.35), rw: 1.0,
+    puddles: [{ x: -4, z: -1, r: 1.4 }, { x: 12.5, z: 8.5, r: 1.3 }, { x: -14, z: -6, r: 1.25 }],
+    flowers: [{ x: -6.5, z: 10.5 }, { x: 9.5, z: -2 }],
+    farms: [{ x: -1.2, z: 6.8 }, { x: 12.6, z: -7.4 }, { x: -8.5, z: -8.6 }],
+    rocks: [{ x: 16, z: 11, r: 1.1 }, { x: -16.5, z: -11.5, r: 1.0 }],
+    fires: [{ x: 14.5, z: 2.5, r: 1.6 }, { x: 2, z: -10.5, r: 1.6 }], strike: { x: -3, z: 2.5 },
+    sky: { hor: [1, 0.7, 0.42], mid: [0.93, 0.42, 0.4], top: [0.3, 0.26, 0.52], sun: [0.55, 0.07, -0.83], sunCol: [1, 0.55, 0.3], disk: 4, stars: 0, moon: 0, cloud: [1, 0.66, 0.5] },
+    fog: 0xe8a07a, rainFog: 0x6a6878, fogN: 46, fogF: 160, sunC: 0xff9a5a, sunI: 2.3, hemiS: 0xffc79a, hemiG: 0x4a3a26, hemiI: 1.0, fillC: 0xffd8c0, fillI: 0.8,
+    valley: 0x6a6a30, mtn: [0x7a6a7a, 0x6a5a4a], far: 0x3a4a2a, wall: 0x8a7462, swarmL: [6, 9], exposure: 0.92,
+    ground: ['#b3a24c', '#c4b25e', '#9a9a44', '#cdb96a', '#a89a48'], grass: ['#d6c27a', '#8a8a3a', '#e0cf8a', '#7a7a30'],
+    tip: 'Protege las <b>GRANJAS</b>: si el fuego las alcanza, arden. Apágalo a su alrededor' },
+  { name: 'CAÑÓN SECO · NOCHE', short: 'CAÑÓN', intro: 'LLUEVEN BRASAS: ATRÁPALAS AL VUELO', rainAt: 60, trees: 'shrub', dens: -0.15, ph: 3.1, night: true, embers: true,
+    hive: { x: 12.4, z: 7.2 }, river: z => -3 + 4.5 * Math.sin((z + HZ) * 0.21), rw: 0.95,
+    puddles: [{ x: 5, z: -6, r: 1.3 }, { x: -12, z: 3, r: 1.3 }, { x: 4.5, z: 9, r: 1.2 }],
+    flowers: [{ x: -9, z: 10 }, { x: 13, z: -6 }], farms: [],
+    rocks: [{ x: -15, z: -2, r: 1.6 }, { x: 9, z: 1.5, r: 1.1 }, { x: -6, z: -10, r: 1.3 }, { x: 16, z: -11, r: 1.2 }, { x: -16, z: 11, r: 1.2 }, { x: 0.5, z: 3.5, r: 0.9 }],
+    fires: [{ x: -2, z: -10, r: 1.6 }, { x: -14, z: -7, r: 1.5 }], strike: { x: 6, z: 2.5 },
+    sky: { hor: [0.34, 0.15, 0.2], mid: [0.15, 0.08, 0.2], top: [0.03, 0.035, 0.09], sun: [0.4, 0.3, -0.87], sunCol: [1, 0.3, 0.15], disk: 0, stars: 1, moon: 1, cloud: [0.25, 0.15, 0.2] },
+    fog: 0x2a1826, rainFog: 0x1c2030, fogN: 44, fogF: 150, sunC: 0xff8a6a, sunI: 1.2, hemiS: 0x6a70b0, hemiG: 0x2a1a14, hemiI: 0.6, fillC: 0xaabbff, fillI: 0.7,
+    valley: 0x2a2018, mtn: [0x3a2630, 0x2a1c22], far: 0x1a1a1a, wall: 0x8a5a40, swarmL: [14, 16], exposure: 1.0,
+    ground: ['#7a6446', '#8a7250', '#6a5a3e', '#957a54', '#705c40'], grass: ['#a08a5a', '#5e5032', '#b09a6a', '#4e4428'],
+    tip: 'Llueven <b>BRASAS</b> del cielo: atraviésalas con el enjambre antes de que toquen el suelo' },
+  { name: 'LA GRAN TORMENTA SECA', short: 'TORMENTA', intro: '¡DESHAZ EL TORNADO DE FUEGO!', boss: true, trees: 'pine', dens: -0.2, ph: 4.6,
+    hive: { x: -13, z: 8.4 }, river: z => 11.5 + 1.8 * Math.sin(z * 0.3), rw: 1.15,
+    puddles: [{ x: -3, z: -4, r: 1.4 }, { x: 4, z: 6, r: 1.3 }, { x: -12, z: -6, r: 1.25 }],
+    flowers: [{ x: -6, z: 10 }, { x: 5, z: -9.5 }, { x: -15, z: 0 }], farms: [],
+    rocks: [{ x: 16, z: -11, r: 1.2 }, { x: -16.3, z: 11.3, r: 1.0 }, { x: 8, z: -2, r: 0.9 }],
+    fires: [{ x: 7, z: -9, r: 1.4 }], strike: { x: -2, z: -1 },
+    sky: { hor: [0.62, 0.42, 0.34], mid: [0.36, 0.28, 0.3], top: [0.12, 0.12, 0.17], sun: [-0.3, 0.12, -0.95], sunCol: [1, 0.5, 0.25], disk: 1, stars: 0, moon: 0, cloud: [0.35, 0.3, 0.32] },
+    fog: 0x6a5048, rainFog: 0x50586a, fogN: 44, fogF: 150, sunC: 0xffa070, sunI: 1.7, hemiS: 0xd0a080, hemiG: 0x3a2a20, hemiI: 0.9, fillC: 0xffd0b0, fillI: 0.85,
+    valley: 0x3a3a22, mtn: [0x4a4248, 0x3a3a34], far: 0x22301e, wall: 0x6e6458, swarmL: [8, 11], exposure: 0.95,
+    ground: ['#8a8a44', '#9a9650', '#767a3a', '#a8a05a', '#7e8240'], grass: ['#aaa860', '#66762e', '#bab46e', '#526428'],
+    tip: '<b>Clic izq.</b> lo moja · <b>Clic der. + ESPACIO</b>: atraviésalo en <b>PICADO EN BOLA</b>' },
+];
+let MI = 0, MAP = MAPS[0];
+let HIVE = MAP.hive, riverX = MAP.river, PUDDLES = [], FLOWERS = [], ROCKS = [], FARMS = [];
+let PSTATE = [], FSTATE = [], FARMST = [], waterCells = [];
+const isFuel = t => t === T_GRASS || t === T_TREE || t === T_FLOWER || t === T_FARM;
+const burnDur = t => t === T_TREE ? P.burnTree : t === T_FLOWER ? P.burnFlower : t === T_FARM ? P.burnFarm : P.burnGrass;
+function buildLayout() {
+  HIVE = MAP.hive; riverX = MAP.river; PUDDLES = MAP.puddles; FLOWERS = MAP.flowers; ROCKS = MAP.rocks; FARMS = MAP.farms;
+  pudOf.fill(-1); flowOf.fill(-1); farmOf.fill(-1); waterCells = [];
+  const ph = MAP.ph;
+  for (let j = 0; j < GD; j++) for (let i = 0; i < GW; i++) {
+    const c = i + j * GW, x = cxOf(c), z = czOf(c);
+    let t = T_GRASS;
+    const n = Math.sin(x * 0.42 + 1.3 + ph) * Math.cos(z * 0.5 - 0.7 + ph * 0.7) + 0.55 * Math.sin(x * 0.93 + z * 0.71 + ph) + 0.35 * Math.cos(x * 1.7 - z * 1.3 + ph);
+    // huerto: hileras de frutales; resto: masa de bosque por ruido
+    if (MAP.trees === 'fruit') { if ((j % 3 === 1 && i % 2 === 0) || n > MAP.dens) t = T_TREE; }
+    else if (n > MAP.dens) t = T_TREE;
+    const dr = Math.abs(x - riverX(z));
+    if (dr < MAP.rw + 0.95 && t === T_TREE && n < 0.4) t = T_GRASS;
+    if (dr < MAP.rw) t = T_WATER;
+    for (let k = 0; k < PUDDLES.length; k++) { const p = PUDDLES[k], d = Math.hypot(x - p.x, z - p.z); if (d < p.r) { t = T_PUDDLE; pudOf[c] = k; } else if (d < p.r + 1.1 && t === T_TREE) t = T_GRASS; }
+    for (const r of ROCKS) if (Math.hypot(x - r.x, z - r.z) < r.r) t = T_ROCK;
+    for (let k = 0; k < FLOWERS.length; k++) { const f = FLOWERS[k]; if (Math.hypot(x - f.x, z - f.z) < 1.5 && t !== T_WATER && t !== T_PUDDLE) { t = T_FLOWER; flowOf[c] = k; } }
+    for (let k = 0; k < FARMS.length; k++) { const f = FARMS[k], d = Math.hypot(x - f.x, z - f.z); if (d < 1.65 && t !== T_WATER && t !== T_PUDDLE) { t = T_FARM; farmOf[c] = k; } else if (d < 3 && t === T_TREE) t = T_GRASS; }
+    const dh = Math.hypot(x - HIVE.x, z - HIVE.z);
+    if (dh < 3.4 && t === T_TREE) t = T_GRASS;
+    if (dh < 1.3) t = T_HIVE;
+    type[c] = t; fuelMax[c] = isFuel(t) ? burnDur(t) : 0;
+    if (t === T_WATER || t === T_PUDDLE) waterCells.push(c);
+  }
+  PSTATE = PUDDLES.map(() => ({ cap: 75, max: 75 }));
+  FSTATE = FLOWERS.map(() => ({ alive: true, saved: false, warn: 0 }));
+  FARMST = FARMS.map(() => ({ alive: true, warn: 0 }));
+}
+buildLayout();
+// ¿hay agua en (x,z)?  -1 río, k charco, -2 nada
+function waterAt(x, z) { const c = cellAt(x, z); if (c < 0) return -2; if (type[c] === T_WATER) return -1; if (type[c] === T_PUDDLE && PSTATE[pudOf[c]].cap > 0) return pudOf[c]; return -2; }
+
+// ===================== Texturas =====================
+// suelo pintado por mapa (manchas, surcos del huerto, grietas del cañón, briznas)
+function makeGroundTex() {
+  const pal = MAP.ground, gr = MAP.grass, night = !!MAP.night;
+  seed = 11 + MI * 97;
+  return canvasTex(1152, 832, (g, w, h) => {
+    const sx = w / GW, sz = h / GD;
+    g.fillStyle = pal[0]; g.fillRect(0, 0, w, h);
+    const blob = (x, y, r, c0, a) => { const gg = g.createRadialGradient(x, y, 0, x, y, r); gg.addColorStop(0, c0); gg.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = a; g.fillStyle = gg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.globalAlpha = 1; };
+    for (let k = 0; k < 500; k++) blob(srand() * w, srand() * h, 20 + srand() * 70, pal[1 + (k % 4)], 0.35);
+    if (MAP.trees === 'fruit') { g.globalAlpha = 0.3; g.strokeStyle = '#6a5a2a'; g.lineWidth = sz * 0.4; for (let j = 0; j < GD; j += 3) { const y = (j + 1.5) * sz; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } g.globalAlpha = 1; }
+    if (night) { g.strokeStyle = '#3a2a1a'; g.globalAlpha = 0.55; for (let k = 0; k < 80; k++) { let x = srand() * w, y = srand() * h; g.lineWidth = 1 + srand() * 2.5; g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 5; s++) { x += (srand() - 0.5) * 46; y += (srand() - 0.5) * 46; g.lineTo(x, y); } g.stroke(); } g.globalAlpha = 1; }
+    const treeC = night ? '#4a3a24' : MAP.trees === 'fruit' ? '#6a7a30' : '#4b5826';
+    for (let c = 0; c < NC; c++) {
+      const x = (c % GW + 0.5) * sx, y = (Math.floor(c / GW) + 0.5) * sz;
+      if (type[c] === T_TREE) { blob(x, y, sx * 1.15, treeC, 0.7); blob(x + (srand() - 0.5) * sx, y + (srand() - 0.5) * sz, sx * 0.6, '#6b5530', 0.45); }
+      if (type[c] === T_ROCK) blob(x, y, sx * 0.9, '#8b8576', 0.8);
+      if (type[c] === T_WATER || type[c] === T_PUDDLE) blob(x, y, sx * 1.5, '#5d5a34', 0.55);
+      if (type[c] === T_FLOWER) blob(x, y, sx * 0.9, '#a9b85a', 0.6);
+      if (type[c] === T_FARM) blob(x, y, sx * 1.2, '#a07a48', 0.85);
+    }
+    for (let k = 0; k < 9000; k++) {
+      const x = srand() * w, y = srand() * h, l = 3 + srand() * 6;
+      g.strokeStyle = gr[k % 4]; g.globalAlpha = 0.45; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (srand() - 0.5) * 3, y - l); g.stroke();
+    }
+    g.globalAlpha = 1;
+  });
+}
+let groundTex = makeGroundTex();
+const puffTex = canvasTex(64, 64, (g, w) => {
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, w);
+});
+const flameTex = canvasTex(64, 96, (g, w, h) => {
+  const gr = g.createRadialGradient(32, 66, 2, 32, 60, 34);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(32, 2); g.quadraticCurveTo(64, 60, 32, 94); g.quadraticCurveTo(0, 60, 32, 2); g.fill();
+});
+const stripeTex = canvasTex(8, 64, (g, w, h) => {
+  for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#2a1a08' : '#ffb000'; g.fillRect(0, k * 8, w, 8); }
+  g.fillStyle = '#2a1a08'; g.fillRect(0, 56, w, 8);
+});
+const hexTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#c97a00'; g.fillRect(0, 0, w, h);
+  const r = 14, dx = r * 1.5, dy = r * Math.sqrt(3);
+  for (let i = -1; i < w / dx + 1; i++) for (let j = -1; j < h / dy + 1; j++) {
+    const x = i * dx, y = j * dy + (i % 2 ? dy / 2 : 0);
+    g.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g.lineTo(x + Math.cos(a) * (r - 2), y + Math.sin(a) * (r - 2)); } g.closePath();
+    g.fillStyle = (i * 7 + j * 3) % 5 === 0 ? '#ffd56a' : '#ffb000'; g.fill(); g.strokeStyle = '#7a4500'; g.lineWidth = 2.5; g.stroke();
+  }
+}, [2, 2]);
+const barkTex = canvasTex(128, 256, (g, w, h) => {
+  g.fillStyle = '#5a3a22'; g.fillRect(0, 0, w, h);
+  for (let k = 0; k < 70; k++) { g.strokeStyle = srand() < 0.5 ? '#3a2414' : '#6e4a2c'; g.lineWidth = 2 + srand() * 4; const x = srand() * w; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 10, h * 0.3, x - 10, h * 0.6, x + 4, h); g.stroke(); }
+}, [2, 1]);
+const earthTex = canvasTex(512, 128, (g, w, h) => {
+  const bands = ['#6a4a2c', '#5a3c22', '#7a5634', '#4a3420', '#5e4630', '#3e2c1c'];
+  let y = 0, k = 0; while (y < h) { const bh = 10 + srand() * 22; g.fillStyle = bands[k++ % bands.length]; g.fillRect(0, y, w, bh); y += bh; }
+  for (let i = 0; i < 260; i++) { g.fillStyle = srand() < 0.5 ? '#2e2216' : '#8a6a46'; g.globalAlpha = 0.6; g.beginPath(); g.ellipse(srand() * w, srand() * h, 2 + srand() * 6, 1 + srand() * 3, 0, 0, TAU); g.fill(); }
+  g.globalAlpha = 1; g.fillStyle = '#4a5a26'; g.fillRect(0, 0, w, 7);
+}, [3, 1]);
+
+// estado de quemado de la rejilla: R carbón, G mojado, B brasa, A máscara de agua
+const burnData = new Uint8Array(NC * 4);
+const burnTex = new THREE.DataTexture(burnData, GW, GD, THREE.RGBAFormat);
+burnTex.magFilter = burnTex.minFilter = THREE.LinearFilter; burnTex.needsUpdate = true;
+// máscara de agua a 4x de resolución (bordes redondeados del río y los charcos)
+const WR = 4, WW = GW * WR, WH = GD * WR;
+const waterData = new Uint8Array(WW * WH * 4);
+const waterTex = new THREE.DataTexture(waterData, WW, WH, THREE.RGBAFormat);
+waterTex.magFilter = waterTex.minFilter = THREE.LinearFilter;
+let waterDirty = true;
+function updateWaterTex() {
+  waterDirty = false;
+  for (let j = 0; j < WH; j++) for (let i = 0; i < WW; i++) {
+    const x = -HX + (i + 0.5) / WR, z = -HZ + (j + 0.5) / WR;
+    let d = 1.3 - Math.abs(x - riverX(z));
+    for (let k = 0; k < PUDDLES.length; k++) { const p = PUDDLES[k], q = PSTATE[k]; if (q.cap <= 0) continue; d = Math.max(d, p.r * Math.sqrt(q.cap / q.max) + 0.25 - Math.hypot(x - p.x, z - p.z)); }
+    waterData[(i + j * WW) * 4] = clamp(0.5 + d * 1.6, 0, 1) * 255;
+  }
+  waterTex.needsUpdate = true;
+}
+const boardUV = `vB = vec2((position.x + ${HX.toFixed(1)}) / ${GW.toFixed(1)}, (${HZ.toFixed(1)} - position.y) / ${GD.toFixed(1)});`;
+// ===================== Luces =====================
+const hemi = new THREE.HemisphereLight(0xffe2b0, 0x3d4a26, 1.05); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffc98a, 2.5);
+sun.position.set(-26, 24, -22); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 24, bottom: -24, near: 1, far: 110 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+scene.add(sun); scene.add(sun.target);
+// relleno desde el lado de la cámara: de noche ilumina al enjambre y la zona de juego
+const fill = new THREE.DirectionalLight(0xffe6c2, 0.75); fill.position.set(10, 18, 30); scene.add(fill);
+const fireLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xff6a22, 0, 15, 1.6); scene.add(l); return l; });
+const swarmLight = new THREE.PointLight(0xffb000, 6, 9, 1.8); scene.add(swarmLight);
+const blastLight = new THREE.PointLight(0xfff1c1, 0, 16, 1.6); scene.add(blastLight);
+
+// ===================== Cielo, montañas y valle =====================
+const skyU = { uSun: { value: new THREE.Vector3(-0.62, 0.16, -0.77).normalize() }, uRain: { value: 0 }, uTime: uTime, uSmoke: { value: 0 },
+  uHor: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uTop: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() },
+  uDisk: { value: 6 }, uStars: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), new THREE.ShaderMaterial({
+  uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position = p.xyww; }`,
+  fragmentShader: `uniform vec3 uSun; uniform float uRain; uniform float uTime; uniform float uSmoke; uniform vec3 uHor; uniform vec3 uMid; uniform vec3 uTop; uniform vec3 uSunCol; uniform vec3 uCloud;
+    uniform float uDisk; uniform float uStars; uniform float uMoon; uniform float uFlash; varying vec3 vD;
+    float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1,0)),f.x), mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x), f.y); }
+    void main(){
+      vec3 d = normalize(vD); float h = d.y + 0.15;
+      vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.10, h));
+      c = mix(c, uTop, smoothstep(0.08, 0.6, h));
+      c = mix(c, uHor * 0.92, smoothstep(0.0, -0.25, h));
+      float s = max(dot(d, uSun), 0.);
+      c += uSunCol * pow(s, 6.) * 0.5;
+      // estrellas (noche)
+      vec2 sp = d.xz / (d.y + 0.35) * 70.;
+      float stx = step(0.988, hs(floor(sp))) * smoothstep(0.08, 0.35, h);
+      c += vec3(1.0, 0.93, 0.85) * stx * uStars * (0.55 + 0.45 * sin(uTime * 2.7 + hs(floor(sp) + 3.1) * 40.));
+      // nubes altas
+      vec2 q = d.xz / max(h + 0.12, 0.05) * 1.4 + vec2(uTime * 0.004, 0.);
+      float cl = smoothstep(0.55, 0.85, vn(q) * 0.65 + vn(q * 2.3) * 0.35) * smoothstep(0.0, 0.25, h);
+      c = mix(c, mix(uCloud, min(uCloud * 1.15 + 0.06, vec3(1.)), pow(s, 3.)), cl * 0.6);
+      // luna roja enorme
+      float moon = smoothstep(0.99745, 0.9981, s) * uMoon;
+      vec3 mc = vec3(1.0, 0.34, 0.2) * (0.85 - vn(d.xy * 140.) * 0.3);
+      c = mix(c, mc, moon);
+      c += vec3(1.0, 0.3, 0.15) * (pow(s, 70.) * 0.5 + pow(s, 10.) * 0.12) * uMoon;
+      // humo del incendio tiñendo el horizonte
+      c = mix(c, uHor * vec3(0.62, 0.56, 0.55), uSmoke * smoothstep(0.35, 0.0, h) * smoothstep(-0.1, 0.05, h) * 0.6);
+      vec3 rc = mix(uHor * 0.5 + vec3(0.12, 0.14, 0.18), uTop * 0.6 + vec3(0.08, 0.09, 0.12), smoothstep(-0.05, 0.5, h));
+      c = mix(c, rc, uRain);
+      c += uSunCol * pow(s, 900.) * uDisk * (1. - uRain);
+      c += vec3(0.8, 0.85, 1.0) * uFlash * smoothstep(-0.05, 0.45, h) * 0.6;
+      gl_FragColor = vec4(pow(max(c, vec3(0.)), vec3(2.2)), 1.);
+    }`
+}));
+scene.add(sky);
+const valley = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), std({ color: 0x4a5c2c, roughness: 1 }));
+valley.rotation.x = -Math.PI / 2; valley.position.y = -11; scene.add(valley);
+const mtnMat = std({ color: 0x6f7a76, roughness: 1, flatShading: true }), mtnMatD = std({ color: 0x55664a, roughness: 1, flatShading: true });
+(function mountains() {
+  const list = [[-70, -105, 30, 34], [-25, -125, 36, 40], [30, -115, 33, 36], [85, -100, 27, 30], [-120, -75, 24, 30], [125, -70, 24, 28], [0, -88, 20, 26], [-45, -80, 18, 22], [58, -78, 18, 22], [-95, -95, 22, 26], [105, -110, 30, 30]];
+  for (const [x, z, hgt, r] of list) {
+    const geo = new THREE.ConeGeometry(r, hgt, 9, 4);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < hgt / 2 - 0.1) { p.setX(i, p.getX(i) * (0.85 + srand() * 0.3)); p.setZ(i, p.getZ(i) * (0.85 + srand() * 0.3)); p.setY(i, y + (srand() - 0.5) * hgt * 0.08); } }
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, hgt > 30 ? mtnMat : mtnMatD); m.position.set(x, -11 + hgt / 2, z); m.rotation.y = srand() * TAU; scene.add(m);
+  }
+})();
+// pinos lejanos del valle
+const farTreeMat = std({ color: 0x2c4a2a, roughness: 1, flatShading: true });
+(function farTrees() {
+  const geo = new THREE.ConeGeometry(1.4, 4.5, 6).translate(0, 2.25, 0);
+  const N = 520, m = new THREE.InstancedMesh(geo, farTreeMat, N);
+  let n = 0;
+  for (let k = 0; k < 4000 && n < N; k++) {
+    const x = (srand() - 0.5) * 200, z = -srand() * 120 + 30;
+    if (Math.abs(x) < 24 && z > -18) continue;
+    dummy.position.set(x, -11, z); dummy.rotation.set(0, srand() * TAU, 0); dummy.scale.setScalar(0.7 + srand() * 0.8); dummy.updateMatrix(); m.setMatrixAt(n++, dummy.matrix);
+  }
+  m.count = n; scene.add(m);
+})();
+
+// ===================== Tablero (diorama) =====================
+const base = new THREE.Mesh(new THREE.BoxGeometry(GW + 0.6, 11, GD + 0.6), [
+  std({ map: earthTex, roughness: 1 }), std({ map: earthTex, roughness: 1 }), std({ color: 0x4a5a26 }), std({ color: 0x2a1e14 }),
+  std({ map: earthTex, roughness: 1 }), std({ map: earthTex, roughness: 1 })]);
+base.position.y = -5.52; base.receiveShadow = true; scene.add(base);
+const groundMat = std({ map: groundTex, roughness: 0.96 });
+groundMat.onBeforeCompile = sh => {
+  sh.uniforms.uBurn = { value: burnTex }; sh.uniforms.uWater = { value: waterTex }; sh.uniforms.uTime = uTime;
+  sh.vertexShader = 'varying vec2 vB;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + boardUV);
+  sh.fragmentShader = 'uniform sampler2D uBurn; uniform sampler2D uWater; uniform float uTime; varying vec2 vB;\n' + sh.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      vec4 bn = texture2D(uBurn, vB);
+      float wmk = texture2D(uWater, vB).r;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5,0.45,0.36), smoothstep(0.1, 0.5, wmk));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03,0.025,0.022) + vec3(0.05,0.045,0.04) * step(0.9, bn.r) * fract(sin(dot(floor(vB*180.), vec2(12.9,78.2)))*437.5), smoothstep(0.05, 0.8, bn.r));
+      diffuseColor.rgb *= 1.0 - bn.g * 0.5;`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float fl = 0.65 + 0.35 * sin(uTime * 9.0 + vB.x * 90.0) * sin(uTime * 6.3 + vB.y * 70.0);
+      totalEmissiveRadiance += vec3(1.0, 0.26, 0.04) * bn.b * bn.b * 2.6 * fl;`);
+};
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(GW, GD, 1, 1), groundMat);
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+// agua: el mismo plano recortado por la máscara (bordes suaves por el filtrado lineal)
+const waterMat = std({ color: 0x2b6e8c, roughness: 0.12, metalness: 0.15, emissive: 0x0b2a38, transparent: true, opacity: 0.92 });
+waterMat.onBeforeCompile = sh => {
+  sh.uniforms.uWater = { value: waterTex }; sh.uniforms.uTime = uTime;
+  sh.vertexShader = 'varying vec2 vB;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + boardUV);
+  sh.fragmentShader = 'uniform sampler2D uWater; uniform float uTime; varying vec2 vB;\nfloat whs(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }\nfloat wvn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(whs(i),whs(i+vec2(1,0)),f.x), mix(whs(i+vec2(0,1)),whs(i+vec2(1,1)),f.x), f.y); }\n' + sh.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      float wm = texture2D(uWater, vB).r; if (wm < 0.5) discard;
+      diffuseColor.rgb = mix(diffuseColor.rgb * 1.6, diffuseColor.rgb * 0.7, smoothstep(0.5, 0.95, wm));`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec2 wp = vB * vec2(${GW}.0, ${GD}.0);
+      vec2 q = vec2(wp.x * 2.2 + sin(wp.y * 0.7) * 1.5, wp.y * 0.55 + uTime * 0.9);
+      float rip = wvn(q) * 0.6 + wvn(q * 2.1 + 7.3) * 0.4;
+      totalEmissiveRadiance += vec3(1.0, 0.8, 0.45) * smoothstep(0.62, 0.8, rip) * 0.55;
+      totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * smoothstep(0.5, 0.56, wm) * (1. - smoothstep(0.56, 0.66, wm)) * 0.5;`);
+};
+const water = new THREE.Mesh(new THREE.PlaneGeometry(GW, GD, 1, 1), waterMat);
+water.rotation.x = -Math.PI / 2; water.position.y = 0.06; water.renderOrder = 1; scene.add(water);
+// pared de roca del fondo con cascada (cierra el diorama); en el cañón, paredes laterales altas
+const wallG = new THREE.Group(); scene.add(wallG);
+const wallMat = std({ color: 0x7d7468, roughness: 0.95, flatShading: true });
+const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+const fall = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 6.5), new THREE.ShaderMaterial({
+  uniforms: { uTime }, transparent: true, depthWrite: false,
+  vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: `uniform float uTime; varying vec2 vU;
+    void main(){ float s = sin(vU.x * 40. + sin(vU.x * 7.) * 3.) * 0.5 + 0.5; float f = fract(vU.y * 3. + uTime * 1.8 + s * 0.3);
+      vec3 c = mix(vec3(0.45,0.7,0.85), vec3(1.0,0.97,0.88), smoothstep(0.55, 1.0, f) * s);
+      float a = smoothstep(0.0, 0.15, vU.x) * smoothstep(1.0, 0.85, vU.x) * 0.9;
+      gl_FragColor = vec4(pow(c, vec3(2.2)) * 1.3, a); }`
+}));
+scene.add(fall);
+function buildWalls() {
+  while (wallG.children.length) wallG.remove(wallG.children[0]);
+  wallMat.color.setHex(MAP.wall);
+  seed = 23 + MI * 13;
+  const rx = riverX(-HZ), tall = MAP.night ? 2.1 : 1;
+  const add = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(rockGeo, wallMat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.set(srand(), srand() * 3, srand()); m.castShadow = m.receiveShadow = true; wallG.add(m); };
+  for (let x = -HX - 1; x <= HX + 1; x += 1.6) {
+    if (Math.abs(x - rx) < 1.6) continue;
+    const s = 1.3 + srand() * 1.6;
+    add(x, s * 0.7 * tall, -HZ - 0.9 - srand() * 0.6, s * (1 + srand() * 0.5), s * (1.2 + srand() * 1.4) * tall, s);
+  }
+  if (MAP.night) for (const sg of [-1, 1]) for (let z = -HZ; z <= HZ - 2.5; z += 1.7) {
+    const s = 1.1 + srand() * 0.9, hh = lerp(3.6, 1.1, (z + HZ) / GD);
+    add(sg * (HX + 1.2 + srand() * 0.5), s * hh * 0.55, z, s * (0.9 + srand() * 0.4), s * hh, s * 1.1);
+  }
+  for (const r of ROCKS) for (let k = 0; k < 3; k++) {
+    const s = r.r * (0.45 + srand() * 0.35);
+    add(r.x + (srand() - 0.5) * r.r, s * 0.5, r.z + (srand() - 0.5) * r.r, s, s * 0.8, s);
+  }
+  fall.visible = Math.abs(rx) < HX - 1.5;
+  fall.scale.y = tall; fall.position.set(rx, 3.1 * tall, -HZ - 0.4);
+}
+buildWalls();
+
+// ===================== Roble y colmena =====================
+const OAK = new THREE.Group(); OAK.position.set(HIVE.x, 0, HIVE.z); scene.add(OAK);
+const barkMat = std({ map: barkTex, roughness: 0.95 });
+const oakLeafMat = std({ color: 0x3a7a3c, roughness: 0.85, flatShading: true });
+const hiveMat = std({ map: hexTex, color: 0xffffff, roughness: 0.55, emissive: 0xffb000, emissiveIntensity: 0.32, emissiveMap: hexTex });
+const HV = {};
+(function buildOak() {
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.25, 6, 10), barkMat); trunk.position.y = 3; trunk.castShadow = trunk.receiveShadow = true; OAK.add(trunk);
+  const roots = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 2.0, 0.8, 10), barkMat); roots.position.y = 0.4; roots.castShadow = true; OAK.add(roots);
+  for (const [a, l, tilt] of [[0.6, 3.2, 0.9], [2.4, 3.6, 1.0], [4.2, 3.0, 0.85], [-0.9, 2.8, 1.1]]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.45, l, 7), barkMat);
+    b.position.set(Math.cos(a) * l * 0.38, 5.3 + l * 0.2, Math.sin(a) * l * 0.38); b.rotation.set(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt); b.castShadow = true; OAK.add(b);
+  }
+  const blobs = [[0, 8.0, 0, 2.6], [2.2, 7.4, 0.6, 2.0], [-2.1, 7.5, -0.4, 2.1], [0.6, 7.3, -2.0, 2.0], [-0.6, 7.0, 1.9, 1.8], [1.4, 9.0, -0.6, 1.7], [-1.3, 8.8, 0.8, 1.6]];
+  const leafGeo = new THREE.IcosahedronGeometry(1, 1);
+  HV.leaves = [];
+  for (const [x, y, z, r] of blobs) { const m = new THREE.Mesh(leafGeo, oakLeafMat); m.position.set(x, y, z); m.scale.set(r, r * 0.8, r); m.castShadow = m.receiveShadow = true; OAK.add(m); HV.leaves.push(m); }
+  // rama de la que cuelga la colmena (hacia la cámara)
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 3.4, 7), barkMat); arm.position.set(0.2, 5.1, 1.5); arm.rotation.x = 1.15; arm.castShadow = true; OAK.add(arm);
+  const hive = new THREE.Group(); hive.position.set(0.25, 4.6, 2.75); OAK.add(hive);
+  const sph = new THREE.SphereGeometry(1, 20, 14);
+  for (const [y, r] of [[0, 0.75], [-0.75, 1.0], [-1.6, 1.05], [-2.35, 0.8], [-2.85, 0.45]]) { const m = new THREE.Mesh(sph, hiveMat); m.position.y = y; m.scale.set(r, 0.62, r); m.castShadow = true; hive.add(m); }
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), new THREE.MeshBasicMaterial({ color: 0x1b0e02 })); hole.position.set(0, -1.65, 1.04); hive.add(hole);
+  HV.hive = hive; HV.mouth = new THREE.Vector3(HIVE.x + 0.25, 2.95, HIVE.z + 3.9);
+  HV.light = new THREE.PointLight(0xffb000, 5, 7, 1.6); HV.light.position.set(0, -1.5, 1.6); hive.add(HV.light);
+})();
+oakLeafMat.transparent = true;
+// coloca el roble y la boca de la colmena en el mapa actual
+function placeOak() {
+  OAK.position.set(HIVE.x, 0, HIVE.z);
+  HV.mouth.set(HIVE.x + 0.25, 2.95, HIVE.z + 3.9);
+}
+
+// ===================== Árboles del bosque (tres especies, instanciados) =====================
+const MAXT = 1100;
+const pineGeo = mergeGeometries([
+  new THREE.ConeGeometry(0.66, 1.3, 7).translate(0, 1.0, 0), new THREE.ConeGeometry(0.5, 1.05, 7).translate(0, 1.62, 0), new THREE.ConeGeometry(0.32, 0.8, 7).translate(0, 2.15, 0)]);
+const fruitGeo = mergeGeometries([new THREE.IcosahedronGeometry(0.66, 1).scale(1, 0.82, 1).translate(0, 1.3, 0), new THREE.IcosahedronGeometry(0.44, 1).translate(0.3, 1.68, 0.12)]);
+const shrubGeo = mergeGeometries([new THREE.DodecahedronGeometry(0.52, 0).scale(1.15, 0.62, 1).translate(0, 0.45, 0), new THREE.DodecahedronGeometry(0.36, 0).scale(1, 0.75, 1).translate(0.34, 0.74, -0.1)]);
+const trunkGeo = new THREE.CylinderGeometry(0.08, 0.13, 0.7, 6).translate(0, 0.35, 0);
+const canopyMat = std({ roughness: 0.85, flatShading: true });
+canopyMat.onBeforeCompile = sh => {
+  sh.uniforms.uTime = uTime;
+  sh.vertexShader = 'attribute float aGlow; varying float vGlow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGlow = aGlow;');
+  sh.fragmentShader = 'uniform float uTime; varying float vGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    totalEmissiveRadiance += vec3(1.0, 0.3, 0.05) * vGlow * (0.75 + 0.25 * sin(uTime * 14.0 + gl_FragCoord.x * 0.05 + gl_FragCoord.y * 0.03));`);
+};
+const KINDS = {};
+for (const [k, geo, col0, ty] of [['pine', pineGeo, C.forest, 1], ['fruit', fruitGeo, 0x4f8a3a, 1.55], ['shrub', shrubGeo, 0x7a7436, 0.55]]) {
+  const glowA = new THREE.InstancedBufferAttribute(new Float32Array(MAXT), 1); glowA.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aGlow', glowA);
+  const mesh = new THREE.InstancedMesh(geo, canopyMat, MAXT); mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0; mesh.visible = false;
+  mesh.setColorAt(0, TMPC.set(1, 1, 1)); scene.add(mesh);
+  KINDS[k] = { mesh, glowA, col: col0, ty };
+}
+let TK = KINDS.pine, trees = [], NT = 0;
+const trunks = new THREE.InstancedMesh(trunkGeo, std({ color: 0xffffff, roughness: 0.9 }), MAXT); trunks.castShadow = true; trunks.setColorAt(0, TMPC.set(1, 1, 1)); scene.add(trunks);
+// frutas doradas del huerto (desaparecen al quemarse el árbol)
+const fruitMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 7, 5), std({ color: 0xffd23a, emissive: 0xffb000, emissiveIntensity: 0.3, roughness: 0.45 }), MAXT * 3);
+fruitMesh.count = 0; fruitMesh.castShadow = true; scene.add(fruitMesh);
+const FRUIT_OFF = [[0.58, 1.18, 0.25], [-0.42, 1.42, 0.46], [0.12, 1.6, -0.56]];
+const TRUNK = new THREE.Color(0x5a3a22), BURNT = new THREE.Color(0x24201d), HEATC = new THREE.Color(0x8a5a18), BURNC = new THREE.Color(0x4a1806), WETC = new THREE.Color(0x1f4a3a);
+function placeTree(k, burnt) {
+  const t = trees[k];
+  dummy.position.set(t.x, 0, t.z);
+  if (burnt) { dummy.rotation.set(0.12 * Math.sin(t.r * 3), t.r, 0.1 * Math.cos(t.r * 5)); dummy.scale.set(t.s * 0.55, t.s * 0.78, t.s * 0.55); }
+  else { dummy.rotation.set(0, t.r, 0); dummy.scale.setScalar(t.s); }
+  dummy.updateMatrix(); TK.mesh.setMatrixAt(k, dummy.matrix);
+  dummy.rotation.set(0, t.r, 0); dummy.scale.set(t.s, t.s * TK.ty, t.s); dummy.updateMatrix(); trunks.setMatrixAt(k, dummy.matrix);
+  if (MAP.trees === 'fruit') {
+    const cs = Math.cos(t.r), sn = Math.sin(t.r);
+    for (let f = 0; f < 3; f++) {
+      const o = FRUIT_OFF[f];
+      dummy.position.set(t.x + (o[0] * cs + o[2] * sn) * t.s, o[1] * t.s, t.z + (-o[0] * sn + o[2] * cs) * t.s);
+      dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(burnt ? 0.0001 : t.s); dummy.updateMatrix(); fruitMesh.setMatrixAt(k * 3 + f, dummy.matrix);
+    }
+    fruitMesh.instanceMatrix.needsUpdate = true;
+  }
+}
+function buildTrees() {
+  for (const k in KINDS) { KINDS[k].mesh.visible = false; KINDS[k].mesh.count = 0; }
+  TK = KINDS[MAP.trees]; TK.mesh.visible = true;
+  seed = 31 + MI * 7;
+  trees = [];
+  const fruit = MAP.trees === 'fruit';
+  for (let c = 0; c < NC; c++) if (type[c] === T_TREE) {
+    const n = fruit ? 1 : srand() < 0.35 ? 2 : 1, jit = fruit ? 0.2 : 0.7;
+    for (let k = 0; k < n; k++) trees.push({ c, x: cxOf(c) + (srand() - 0.5) * jit, z: czOf(c) + (srand() - 0.5) * jit, s: (n === 2 ? 0.62 : fruit ? 0.85 : 0.78) + srand() * 0.34, r: srand() * TAU,
+      base: new THREE.Color(TK.col).offsetHSL((srand() - 0.5) * 0.05, (srand() - 0.5) * 0.15, (srand() - 0.5) * 0.12), vis: 0 });
+  }
+  if (trees.length > MAXT) trees.length = MAXT;
+  NT = trees.length;
+  TK.mesh.count = NT; trunks.count = NT; fruitMesh.count = fruit ? NT * 3 : 0;
+  for (let k = 0; k < NT; k++) { placeTree(k, false); TK.mesh.setColorAt(k, trees[k].base); trunks.setColorAt(k, TRUNK); }
+  TK.mesh.instanceMatrix.needsUpdate = trunks.instanceMatrix.needsUpdate = true;
+  TK.mesh.instanceColor.needsUpdate = trunks.instanceColor.needsUpdate = true;
+}
+
+// ===================== Flores =====================
+const flowerData = [];
+const FLC = [0xff7aa8, 0xfff1c1, 0xb07ad8, 0xffd23a, 0xff9a5a];
+const flowerMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.11, 0).translate(0, 0.32, 0), std({ color: 0xffffff, roughness: 0.6, emissive: 0x332211 }), 200);
+const stemMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.015, 0.02, 0.3, 4).translate(0, 0.15, 0), std({ color: 0x4f7a2a }), 200);
+flowerMesh.castShadow = true;
+function drawFlowers() {
+  flowerData.forEach((f, k) => {
+    const s = FSTATE[f.p], dead = !s.alive;
+    dummy.position.set(f.x, 0, f.z); dummy.rotation.set(0, f.x * 3, 0); dummy.scale.setScalar(dead ? f.s * 0.5 : f.s * (s.saved ? 1.35 : 1)); dummy.updateMatrix();
+    flowerMesh.setMatrixAt(k, dummy.matrix); stemMesh.setMatrixAt(k, dummy.matrix);
+    flowerMesh.setColorAt(k, dead ? BURNT : f.c);
+  });
+  flowerMesh.instanceMatrix.needsUpdate = stemMesh.instanceMatrix.needsUpdate = true; if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
+}
+function buildFlowers() {
+  flowerData.length = 0; seed = 5 + MI * 31;
+  FLOWERS.forEach((f, pi) => { for (let k = 0; k < 38 && flowerData.length < 200; k++) {
+    const a = srand() * TAU, r = Math.sqrt(srand()) * 1.5;
+    flowerData.push({ p: pi, x: f.x + Math.cos(a) * r, z: f.z + Math.sin(a) * r, s: 0.8 + srand() * 0.6, c: new THREE.Color(FLC[(k + pi) % FLC.length]) });
+  } });
+  flowerMesh.count = stemMesh.count = flowerData.length;
+  drawFlowers();
+}
+scene.add(flowerMesh, stemMesh);
+
+// ===================== Granjas (huerto) =====================
+const farmG = new THREE.Group(); scene.add(farmG);
+const FM = { wall: std({ color: 0xf0dfb4, roughness: 0.85 }), roof: std({ color: 0x8e3a22, roughness: 0.7, flatShading: true }), door: std({ color: 0x5a3418, roughness: 0.9 }),
+  win: std({ color: 0x1b140c, emissive: 0xffb000, emissiveIntensity: 1.6 }), silo: std({ color: 0xd8cba8, roughness: 0.55, metalness: 0.25 }), burnt: std({ color: 0x1f1a16, roughness: 1 }) };
+const roofShape = new THREE.Shape(); roofShape.moveTo(-1.25, 0); roofShape.lineTo(1.25, 0); roofShape.lineTo(0, 1.0); roofShape.closePath();
+const FARM_PARTS = [
+  [new THREE.BoxGeometry(2, 1.3, 2.1).translate(0, 0.65, 0), 'wall'],
+  [new THREE.ExtrudeGeometry(roofShape, { depth: 2.4, bevelEnabled: false }).translate(0, 1.3, -1.2), 'roof'],
+  [new THREE.BoxGeometry(0.72, 0.92, 0.06).translate(0, 0.46, 1.07), 'door'],
+  [new THREE.BoxGeometry(0.4, 0.32, 0.06).translate(0, 1.62, 1.22), 'win'],
+  [new THREE.CylinderGeometry(0.48, 0.5, 2.5, 14).translate(1.55, 1.25, -0.5), 'silo'],
+  [new THREE.SphereGeometry(0.5, 14, 8, 0, TAU, 0, Math.PI / 2).translate(1.55, 2.5, -0.5), 'roof'],
+];
+const farmObjs = [];
+function buildFarms() {
+  for (const o of farmObjs) farmG.remove(o.g);
+  farmObjs.length = 0;
+  FARMS.forEach(f => {
+    const g = new THREE.Group(); g.position.set(f.x, 0, f.z);
+    const ms = FARM_PARTS.map(([geo, mk]) => { const m = new THREE.Mesh(geo, FM[mk]); m.castShadow = m.receiveShadow = true; g.add(m); return m; });
+    farmG.add(g); farmObjs.push({ g, ms, lost: 0 });
+  });
+}
+function burnFarm(k) { const o = farmObjs[k]; if (!o) return; for (const m of o.ms) m.material = FM.burnt; o.lost = 0.001; }
+
+// ===================== Partículas =====================
+class Pool {
+  constructor(geo, mat, max, o = {}) {
+    this.m = new THREE.InstancedMesh(geo, mat, max); this.m.count = 0; this.m.frustumCulled = false;
+    this.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.m.setColorAt(0, TMPC.set(1, 1, 1)); this.m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    this.m.castShadow = !!o.shadow; this.o = o; this.max = max; this.n = 0; this.ps = [];
+    for (let i = 0; i < max; i++) this.ps.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, s: 1, r: 1, g: 1, b: 1, rx: 0, ry: 0, gr: 0 });
+    scene.add(this.m);
+  }
+  spawn(x, y, z, vx, vy, vz, life, s, c, gr) {
+    if (this.n >= this.max) return;
+    const p = this.ps[this.n++];
+    p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.life = p.max = life; p.s = s; p.r = c.r; p.g = c.g; p.b = c.b;
+    p.rx = Math.random() * TAU; p.ry = Math.random() * TAU; p.gr = gr === undefined ? (this.o.g || 0) : gr;
+  }
+  clear() { this.n = 0; this.m.count = 0; }
+  update(dt) {
+    const o = this.o, ps = this.ps, m = this.m, dr = Math.exp(-(o.drag || 0) * dt);
+    for (let i = 0; i < this.n;) {
+      const p = ps[i]; p.life -= dt;
+      if (p.life <= 0) { ps[i] = ps[this.n - 1]; ps[this.n - 1] = p; this.n--; continue; }
+      p.vy += p.gr * dt; p.vx *= dr; p.vy *= dr; p.vz *= dr;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (o.floor !== undefined && p.y < o.floor) { p.y = o.floor; p.vy *= -0.25; p.vx *= 0.5; p.vz *= 0.5; }
+      p.rx += dt * 7; p.ry += dt * 5; i++;
+    }
+    for (let i = 0; i < this.n; i++) {
+      const p = ps[i], k = p.life / p.max, s = p.s * (o.shrink ? Math.min(1, k * 1.6) : 1);
+      dummy.position.set(p.x, p.y, p.z);
+      if (o.orient) { dummy.rotation.set(0, 0, 0); dummy.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz); dummy.scale.set(s, s, s * (1 + Math.hypot(p.vx, p.vy, p.vz) * 0.06)); }
+      else { dummy.rotation.set(p.rx, p.ry, 0); dummy.scale.setScalar(s); }
+      dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
+      const f = o.fade ? (0.3 + 0.7 * k) : 1;
+      m.instanceColor.setXYZ(i, p.r * f, p.g * f, p.b * f);
+    }
+    m.count = this.n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+  }
+}
+// Billboards (humo, vapor, llamas, brillos) con alfa por instancia
+class Billboards {
+  constructor(max, map, additive, rise) {
+    const geo = new THREE.PlaneGeometry(1, rise ? 1.5 : 1);
+    if (rise) geo.translate(0, 0.35, 0);
+    this.aA = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); this.aA.setUsage(THREE.DynamicDrawUsage);
+    this.aC = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); this.aC.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aAlpha', this.aA); geo.setAttribute('aCol', this.aC);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: map } }, transparent: true, depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      vertexShader: `attribute float aAlpha; attribute vec3 aCol; varying float vA; varying vec3 vC; varying vec2 vUv;
+        void main(){ vUv = uv; vA = aAlpha; vC = aCol;
+          vec4 c = modelViewMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
+          float s = length(instanceMatrix[0].xyz);
+          c.xy += position.xy * s; gl_Position = projectionMatrix * c; }`,
+      fragmentShader: `uniform sampler2D map; varying float vA; varying vec3 vC; varying vec2 vUv;
+        void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(vC, t.a * vA); }`
+    });
+    this.mesh = new THREE.InstancedMesh(geo, mat, max); this.mesh.count = 0; this.mesh.frustumCulled = false;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.max = max; this.n = 0; this.ps = [];
+    for (let i = 0; i < max; i++) this.ps.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, s0: 1, s1: 2, a: 1, r: 1, g: 1, b: 1, drag: 1.2 });
+    scene.add(this.mesh);
+  }
+  spawn(x, y, z, vx, vy, vz, life, s0, s1, a, c, drag = 1.2) {
+    if (this.n >= this.max) return;
+    const p = this.ps[this.n++];
+    p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.life = p.max = life; p.s0 = s0; p.s1 = s1; p.a = a; p.r = c.r; p.g = c.g; p.b = c.b; p.drag = drag;
+  }
+  clear() { this.n = 0; this.mesh.count = 0; }
+  update(dt) {
+    const ps = this.ps;
+    for (let i = 0; i < this.n;) {
+      const p = ps[i]; p.life -= dt;
+      if (p.life <= 0) { ps[i] = ps[this.n - 1]; ps[this.n - 1] = p; this.n--; continue; }
+      const dr = Math.exp(-p.drag * dt); p.vx *= dr; p.vz *= dr; p.vy *= dr;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; i++;
+    }
+    for (let i = 0; i < this.n; i++) {
+      const p = ps[i], k = 1 - p.life / p.max;
+      dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(lerp(p.s0, p.s1, Math.sqrt(k))); dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, dummy.matrix);
+      this.aA.setX(i, p.a * (k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85));
+      this.aC.setXYZ(i, p.r, p.g, p.b);
+    }
+    this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; this.aA.needsUpdate = true; this.aC.needsUpdate = true;
+  }
+}
+const basic = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const sparks = new Pool(new THREE.BoxGeometry(0.05, 0.05, 0.3), basic, 360, { orient: true, g: -12, drag: 2, shrink: true });
+const splash = new Pool(new THREE.SphereGeometry(0.06, 5, 4), basic, 420, { orient: true, g: -18, drag: 1, shrink: true });
+const deadBees = new Pool(new THREE.SphereGeometry(0.07, 5, 4).scale(0.8, 0.8, 1.3), basic, 160, { g: -9, drag: 0.6, floor: 0.05, fade: true });
+const pollen = new Pool(new THREE.OctahedronGeometry(0.06, 0), basic, 260, { g: 0.6, drag: 1.4, shrink: true });
+const smoke = new Billboards(720, puffTex, false, false);
+const steam = new Billboards(380, puffTex, false, false);
+const flames = new Billboards(720, flameTex, true, true);
+const glow = new Billboards(160, puffTex, true, false);
+const clouds = new Billboards(60, puffTex, false, false);
+const plume = new Billboards(140, puffTex, false, false);
+plume.mesh.renderOrder = 2; smoke.mesh.renderOrder = 3; steam.mesh.renderOrder = 4; flames.mesh.renderOrder = 5; glow.mesh.renderOrder = 6; clouds.mesh.renderOrder = 7;
+function steamBurst(x, z, n, power = 1) {
+  for (let i = 0; i < n; i++) steam.spawn(x + rand(-0.5, 0.5), rand(0.2, 0.8), z + rand(-0.5, 0.5), rand(-1, 1) * power + G.wx * 1.2, rand(3, 6.5) * power, rand(-1, 1) * power + G.wz * 1.2, rand(0.8, 1.5), 0.6, 2.6 + power, 0.75, CS.steam, 1.6);
+  glow.spawn(x, 0.8, z, 0, 0.6, 0, 0.35, 1.2, 3.5 * power, 0.9, CS.light);
+}
+
+// anillos de onda
+const rings = [];
+for (let k = 0; k < 12; k++) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 8; scene.add(m); rings.push({ m, t: 0, max: 1, r0: 0, r1: 1 });
+}
+function ring(x, z, r0, r1, dur, c, y = 0.12) {
+  const R = rings.find(r => !r.m.visible) || rings[0];
+  R.m.visible = true; R.m.position.set(x, y, z); R.t = 0; R.max = dur; R.r0 = r0; R.r1 = r1; R.m.material.color.copy(c);
+}
+// ===================== Enjambre (boids instanciados) =====================
+const NB = P.beeCap;
+const bx = new Float32Array(NB), by = new Float32Array(NB), bz = new Float32Array(NB), bvx = new Float32Array(NB), bvy = new Float32Array(NB), bvz = new Float32Array(NB);
+const box = new Float32Array(NB), boy = new Float32Array(NB), boz = new Float32Array(NB), bk = new Float32Array(NB), bph = new Float32Array(NB);
+const alive = new Uint8Array(NB), drop = new Uint8Array(NB), grp = new Uint8Array(NB);   // grp 1 = enjambre de la reina
+for (let i = 0; i < NB; i++) {
+  // posición propia dentro de la nube (elipsoide algo aplastado)
+  let x, y, z; do { x = Math.random() * 2 - 1; y = Math.random() * 2 - 1; z = Math.random() * 2 - 1; } while (x * x + y * y + z * z > 1);
+  box[i] = x; boy[i] = y; boz[i] = z; bk[i] = rand(26, 64); bph[i] = Math.random() * TAU;
+}
+const beeGeo = new THREE.SphereGeometry(0.125, 10, 8).rotateX(Math.PI / 2).scale(0.8, 0.8, 1.45);
+const beeMat = std({ map: stripeTex, emissive: 0xffb000, emissiveMap: stripeTex, emissiveIntensity: 2.4, roughness: 0.45 });
+const beeMesh = new THREE.InstancedMesh(beeGeo, beeMat, NB); beeMesh.castShadow = true; beeMesh.frustumCulled = false; beeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(beeMesh);
+const wingGeo = mergeGeometries([new THREE.PlaneGeometry(0.26, 0.11).rotateX(-Math.PI / 2).rotateY(0.5).translate(0.14, 0.08, -0.02), new THREE.PlaneGeometry(0.26, 0.11).rotateX(-Math.PI / 2).rotateY(-0.5).translate(-0.14, 0.08, -0.02)]);
+const wingMat = new THREE.MeshBasicMaterial({ color: 0xfff6e0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+const wingMesh = new THREE.InstancedMesh(wingGeo, wingMat, NB);
+wingMesh.frustumCulled = false; wingMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(wingMesh);
+const carryMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 7, 5), std({ color: 0xbfe6ff, emissive: 0x8fc8ff, emissiveIntensity: 0.6, roughness: 0.05, metalness: 0.1 }), NB);
+carryMesh.frustumCulled = false; carryMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(carryMesh);
+// gotas que caen: "lluvia dorada"
+const DROPMAX = 1000;
+const drops = []; for (let i = 0; i < DROPMAX; i++) drops.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, vol: null });
+let dropN = 0;
+const dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4).scale(0.8, 0.8, 2.2), new THREE.MeshBasicMaterial({ color: 0xffffff }), DROPMAX);
+dropMesh.frustumCulled = false; dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(dropMesh);
+dropMesh.setColorAt(0, CS.light);
+// brasas: saltan con el viento, caen del cielo (cañón) o las escupe el tornado
+const EMAX = 160;
+const embersL = []; for (let i = 0; i < EMAX; i++) embersL.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, sky: false });
+const emberMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.13, 0.13), new THREE.MeshBasicMaterial({ color: 0xffffff }), EMAX);
+emberMesh.frustumCulled = false; emberMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); emberMesh.setColorAt(0, CS.ember); scene.add(emberMesh);
+// marcas del enjambre: sombra, halo dorado en el suelo, anillo de caída, línea y escudo
+const swarmShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x1b140c, transparent: true, opacity: 0.3, depthWrite: false }));
+swarmShadow.rotation.x = -Math.PI / 2; swarmShadow.renderOrder = 2; scene.add(swarmShadow);
+const groundHalo = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ map: puffTex, color: 0xffb000, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+groundHalo.rotation.x = -Math.PI / 2; groundHalo.renderOrder = 3; scene.add(groundHalo);
+const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+aimRing.rotation.x = -Math.PI / 2; aimRing.renderOrder = 9; scene.add(aimRing); aimRing.material.color.copy(CS.honey).multiplyScalar(0.6);
+const aimDots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 5, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }), 8);
+aimDots.frustumCulled = false; scene.add(aimDots);
+// cursor-anillo: doble anillo (tinta + claro) con 4 marcas: se lee sobre cualquier suelo, de día y de noche
+const cursorG = new THREE.Group(); cursorG.rotation.x = -Math.PI / 2; scene.add(cursorG);
+const curDark = new THREE.MeshBasicMaterial({ color: 0x1b140c, transparent: true, opacity: 0.6, depthWrite: false });
+const curLight = new THREE.MeshBasicMaterial({ color: 0xfff1c1, transparent: true, opacity: 0.95, depthWrite: false });
+const curHoney = new THREE.MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0.95, depthWrite: false });
+const curTicks = new THREE.Group();
+cursorG.add(new THREE.Mesh(new THREE.RingGeometry(0.42, 0.78, 40), curDark), new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 40), curLight), new THREE.Mesh(new THREE.CircleGeometry(0.1, 12), curLight), curTicks);
+for (let k = 0; k < 4; k++) curTicks.add(new THREE.Mesh(new THREE.RingGeometry(0.86, 1.02, 10, 1, k * Math.PI / 2 - 0.3, 0.6), curHoney));
+cursorG.traverse(o => { o.renderOrder = 10; });
+const shield = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide }));
+shield.renderOrder = 7; scene.add(shield);
+const swarmGlow = new Billboards(2, puffTex, true, false);
+// marcadores: fuego señalado, colmena caliente, flores y granjas en peligro, avisos de rayo/brasa
+function makeMarker(color) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.rotation.x = -Math.PI / 2; m.renderOrder = 8; m.visible = false; scene.add(m); return m;
+}
+const strikeMark = makeMarker(0xff5a1f), hiveMark = makeMarker(0xff5a1f);
+const markPool = []; for (let k = 0; k < 10; k++) markPool.push(makeMarker(0xffffff));
+const flowerMarks = [0, 1, 2, 3].map(() => makeMarker(0xff8fb8));
+const farmMarks = [0, 1, 2].map(() => makeMarker(0xff5a1f));
+const bolts = [];
+// lluvia final
+const RAINN = 900;
+const rainMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, 0.9, 0.025), new THREE.MeshBasicMaterial({ color: 0xb9c8da, transparent: true, opacity: 0.55, depthWrite: false }), RAINN);
+rainMesh.frustumCulled = false; rainMesh.count = 0; scene.add(rainMesh);
+const rainP = []; for (let i = 0; i < RAINN; i++) rainP.push({ x: rand(-24, 24), y: rand(0, 24), z: rand(-20, 18) });
+
+// ===================== Abeja reina (mejora): grande, con corona =====================
+const queenG = new THREE.Group(); queenG.visible = false; scene.add(queenG);
+const qBody = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12).rotateX(Math.PI / 2).scale(0.85, 0.85, 1.5), beeMat); qBody.castShadow = true;
+const qCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.2, 6, 1, true), std({ color: 0xffd23a, emissive: 0xffb000, emissiveIntensity: 2.2, metalness: 0.6, roughness: 0.3, side: THREE.DoubleSide }));
+qCrown.position.set(0, 0.32, 0.18);
+const qWings = new THREE.Mesh(wingGeo, wingMat); qWings.scale.set(2.6, 1, 2.6); qWings.position.y = 0.08;
+queenG.add(qBody, qCrown, qWings);
+const qLight = new THREE.PointLight(0xffb000, 3, 6, 1.6); queenG.add(qLight);
+
+// ===================== Tornado de fuego (jefe final) =====================
+const TOR = new THREE.Group(); TOR.visible = false; scene.add(TOR);
+const torU = { uTime, uWet: { value: 0 }, uHit: { value: 0 } };
+const NOISE_GL = `float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+  float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1,0)),f.x), mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x), f.y); }`;
+// el tronco del tornado se retuerce en el vértice; el color sale de ruido que sube en espiral
+const TWIST = (y, t) => [Math.sin(y * 0.55 - t * 2.6) * 0.45 * y / 11, Math.cos(y * 0.45 - t * 2.1) * 0.35 * y / 11];
+function torMat(dark, spd) {
+  return new THREE.ShaderMaterial({
+    uniforms: torU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: dark ? THREE.NormalBlending : THREE.AdditiveBlending,
+    vertexShader: `uniform float uTime; varying vec2 vU; void main(){ vU = uv; vec3 p = position;
+      p.x += sin(p.y * 0.55 - uTime * 2.6) * 0.45 * p.y / 11.; p.z += cos(p.y * 0.45 - uTime * 2.1) * 0.35 * p.y / 11.;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `uniform float uTime; uniform float uWet; uniform float uHit; varying vec2 vU; ${NOISE_GL}
+      void main(){
+        float n = vn(vec2(vU.x * 9. + vU.y * 7. - uTime * ${spd}, vU.y * 6. - uTime * 3.5)) * 0.65 + vn(vec2(vU.x * 19. - uTime * 3., vU.y * 13. - uTime * 6.)) * 0.35;
+        float edge = smoothstep(0.0, 0.06, vU.y) * (1. - smoothstep(0.84, 1.0, vU.y));
+        ${dark ? `float a = smoothstep(0.3, 0.75, n) * edge * 0.85; vec3 c = mix(vec3(0.13,0.09,0.08), vec3(0.5,0.53,0.58), uWet); gl_FragColor = vec4(c, a);`
+               : `float a = smoothstep(0.36, 0.85, n) * edge; vec3 c = mix(vec3(1.0,0.26,0.04), vec3(1.0,0.75,0.32), smoothstep(0.55, 0.95, n)); c = mix(c, vec3(0.65,0.78,0.9), uWet * 0.7); c += vec3(uHit);
+                  gl_FragColor = vec4(c * a * 0.95, a);`}
+      }` });
+}
+const torGeo = new THREE.CylinderGeometry(2.1, 0.5, 11, 28, 16, true).translate(0, 5.5, 0);
+const torCore = new THREE.Mesh(torGeo, torMat(false, '2.5')), torCore2 = new THREE.Mesh(torGeo, torMat(false, '-1.7')), torSmoke = new THREE.Mesh(torGeo, torMat(true, '1.2'));
+torCore2.scale.set(0.62, 0.97, 0.62); torSmoke.scale.set(1.32, 1.06, 1.32);
+torSmoke.renderOrder = 3; torCore.renderOrder = 4; torCore2.renderOrder = 4;
+TOR.add(torSmoke, torCore, torCore2);
+// anillos de fuego = vida del jefe (cada golpe le arranca anillos)
+const torRingMat = std({ color: 0x2a1006, emissive: 0xff5a1f, emissiveIntensity: 1.5, roughness: 0.5 });
+const torRings = [];
+for (let k = 0; k < P.boss.hp; k++) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.62 + k * 0.19, 0.13, 8, 32), torRingMat); m.rotation.x = Math.PI / 2; m.position.y = 0.9 + k * 1.15; TOR.add(m); torRings.push(m); }
+// ojos furiosos (siempre miran a la cámara)
+const torEyes = new THREE.Group(); TOR.add(torEyes);
+const eyeMat = new THREE.MeshBasicMaterial({ color: CS.white });
+const eyes = [-1, 1].map(sg => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), eyeMat); m.scale.set(1.45, 0.55, 0.45); m.position.set(sg * 0.55, 0, 1.75); m.rotation.z = -sg * 0.38; torEyes.add(m); return m; });
+const torLight = new THREE.PointLight(0xff6a22, 0, 22, 1.3); torLight.position.y = 3; TOR.add(torLight);
+
+// ===================== Sonido =====================
+const AUD = { on: false };
+function audioInit() {
+  if (AUD.on || !SFX.ctx) return;
+  const c = SFX.ctx; AUD.on = true;
+  // zumbido del enjambre
+  AUD.o1 = c.createOscillator(); AUD.o1.type = 'sawtooth'; AUD.o1.frequency.value = 160;
+  AUD.o2 = c.createOscillator(); AUD.o2.type = 'sawtooth'; AUD.o2.frequency.value = 167;
+  AUD.lfo = c.createOscillator(); AUD.lfo.frequency.value = 7; AUD.lfoG = c.createGain(); AUD.lfoG.gain.value = 6;
+  AUD.lfo.connect(AUD.lfoG); AUD.lfoG.connect(AUD.o1.frequency); AUD.lfoG.connect(AUD.o2.frequency);
+  AUD.bf = c.createBiquadFilter(); AUD.bf.type = 'bandpass'; AUD.bf.frequency.value = 650; AUD.bf.Q.value = 1.4;
+  AUD.bg = c.createGain(); AUD.bg.gain.value = 0;
+  AUD.o1.connect(AUD.bf); AUD.o2.connect(AUD.bf); AUD.bf.connect(AUD.bg); AUD.bg.connect(SFX.master);
+  AUD.o1.start(); AUD.o2.start(); AUD.lfo.start();
+  // rugido del fuego (ruido en bucle)
+  const n = c.sampleRate * 2, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+  let last = 0; for (let i = 0; i < n; i++) { last = last * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = last * 6 + (Math.random() < 0.0015 ? (Math.random() * 2 - 1) * 0.8 : 0); }
+  AUD.fs = c.createBufferSource(); AUD.fs.buffer = buf; AUD.fs.loop = true;
+  AUD.ff = c.createBiquadFilter(); AUD.ff.type = 'lowpass'; AUD.ff.frequency.value = 900;
+  AUD.fg = c.createGain(); AUD.fg.gain.value = 0;
+  AUD.fs.connect(AUD.ff); AUD.ff.connect(AUD.fg); AUD.fg.connect(SFX.master); AUD.fs.start();
+}
+let sndT = { sizzle: 0, plink: 0, tick: 0, crackle: 0, music: 0 };
+const SND = {
+  release() { SFX.noise(0.35, 0.22, 1400, 'bandpass'); SFX.tone(520, 180, 0.22, 'sine', 0.22); SFX.tone(SFX.vary(900), 300, 0.12, 'triangle', 0.08, 0.03); },
+  dry() { SFX.tone(220, 140, 0.15, 'square', 0.08); },
+  sizzle(big) { if (sndT.sizzle > 0 && !big) return; sndT.sizzle = 0.06; SFX.noise(big ? 0.9 : 0.45, big ? 0.45 : 0.26, 4200, 'highpass'); SFX.noise(big ? 0.6 : 0.3, 0.2, 1500, 'bandpass', 0.02); if (big) SFX.tone(1400, 220, 0.5, 'sine', 0.12); },
+  plink(f) { if (sndT.plink > 0) return; sndT.plink = 0.07; SFX.tone(700 + f * 900, 1200 + f * 900, 0.07, 'sine', 0.1); },
+  tick() { if (sndT.tick > 0) return; sndT.tick = 0.05; SFX.tone(SFX.vary(1900), 500, 0.06, 'square', 0.035); },
+  combo(n) { const f = 440 * Math.pow(2, Math.min(n, 18) / 12); SFX.tone(f, f * 1.01, 0.14, 'triangle', 0.16); SFX.tone(f * 1.5, f * 1.5, 0.1, 'sine', 0.08, 0.05); },
+  dive() { SFX.noise(0.25, 0.2, 2200, 'bandpass'); SFX.tone(900, 300, 0.2, 'sawtooth', 0.05); },
+  ball() { SFX.tone(300, 600, 0.12, 'triangle', 0.08); },
+  thunder() { SFX.noise(2.2, 0.6, 140, 'lowpass'); SFX.noise(0.25, 0.5, 3000, 'highpass'); SFX.tone(80, 40, 1.2, 'sine', 0.3); },
+  wind() { SFX.noise(1.6, 0.28, 420, 'lowpass'); SFX.noise(1.2, 0.08, 1800, 'bandpass', 0.2); },
+  flowers() { [523, 659, 784, 1047].forEach((f, i) => SFX.tone(f, f, 0.18, 'triangle', 0.12, i * 0.07)); },
+  ignite() { SFX.noise(0.5, 0.25, 700, 'lowpass'); },
+  hiveHit() { SFX.tone(160, 90, 0.4, 'sawtooth', 0.12); },
+  lose() { SFX.tone(330, 80, 1.2, 'sawtooth', 0.18); SFX.noise(1.4, 0.4, 300, 'lowpass'); },
+  win() { [523, 659, 784, 1047, 1319].forEach((f, i) => SFX.tone(f, f, 0.35, 'triangle', 0.15, i * 0.11)); },
+  rain() { SFX.noise(4, 0.32, 2600, 'lowpass'); SFX.noise(3.5, 0.2, 6000, 'highpass', 0.4); },
+};
+const SCALE = [220, 247, 277, 330, 370, 440, 494, 554];
+function music(raw) {
+  if (!SFX.ctx || G.mode === 'end') return;
+  sndT.music -= raw;
+  if (sndT.music <= 0) {
+    const tense = G.mode === 'play' ? clamp(G.hiveHeat * 1.5 + G.burning / 120, 0, 1) : 0;
+    sndT.music = lerp(0.55, 0.3, tense);
+    const i = Math.floor(Math.random() * SCALE.length);
+    SFX.pad(SCALE[i] * (Math.random() < 0.3 ? 2 : 1), 0.9, 0.03 + tense * 0.02, 'triangle');
+    if (Math.random() < 0.25) SFX.pad(SCALE[0] / 2, 2.2, 0.04, 'sine');
+  }
+}
+Object.assign(SND, {
+  catch(n) { SFX.tone(SFX.vary(1100 + Math.min(n, 10) * 90), 2100 + Math.min(n, 10) * 90, 0.09, 'sine', 0.12); SFX.noise(0.18, 0.16, 5200, 'highpass'); },
+  bossHit(hp) { SFX.tone(95, 38, 0.55, 'sine', 0.45); SFX.noise(0.7, 0.5, 800, 'lowpass'); SFX.noise(0.6, 0.3, 4200, 'highpass', 0.02); const f = 330 * Math.pow(2, (P.boss.hp - hp) / 6); SFX.tone(f, f * 2, 0.28, 'triangle', 0.16, 0.06); },
+  bossDie() { SFX.noise(2.4, 0.55, 300, 'lowpass'); SFX.noise(1.6, 0.4, 4800, 'highpass', 0.1); SFX.tone(140, 30, 1.6, 'sawtooth', 0.2); [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => SFX.tone(f, f, 0.4, 'triangle', 0.14, 0.5 + i * 0.1)); },
+  bossNo() { SFX.tone(220, 110, 0.3, 'square', 0.12); SFX.noise(0.3, 0.3, 600, 'lowpass'); },
+  card() { SFX.tone(660, 990, 0.12, 'triangle', 0.18); SFX.tone(990, 1320, 0.16, 'triangle', 0.12, 0.08); },
+  clear() { [392, 523, 659, 784, 1047].forEach((f, i) => SFX.tone(f, f, 0.3, 'triangle', 0.15, i * 0.09)); },
+  queen() { SFX.tone(SFX.vary(760), 300, 0.16, 'sine', 0.07); },
+  front() { SFX.noise(1.6, 0.22, 140, 'lowpass'); SFX.tone(60, 40, 1.2, 'sine', 0.12); },
+  whoosh() { SFX.noise(0.9, 0.16, 900, 'bandpass'); },
+  thunderFar() { SFX.noise(1.8, 0.14, 110, 'lowpass'); },
+});
+
+// ===================== Estado =====================
+const G = { mode: 'title', time: 0, score: 0, bees: 0, bees2: 0, water: 0, water2: 0, forest: 1, hiveHeat: 0, burning: 0, ext: 0, combo: 0, comboT: 0, maxCombo: 0,
+  wx: 0.5, wz: 0.85, windA: 1.02, windS: 0.8, windTo: 1.02, windSTo: 0.8, windNext: 20, windWarned: false, turning: false,
+  result: '', endT: 0, raining: false, rainT: 0, tut: 0, tutT: 0, firstExt: false, opened: false, startReal: 0,
+  fireAcc: 0, respawnT: 0, respawn2T: 0, refills: 0, ballT: 0, dives: 0, lost: 0, flowersSaved: 0, titleT: 0, fuelCells: 0, hiveWarned: false,
+  cloudAcc: 0, strikeNext: 13, marks: [], mapsCleared: 0, caught: 0, catchN: 0, catchT: 0, bossHits: 0, farmsSaved: 0, farmsLost: 0, ups: [], upOpts: [],
+  emberRainNext: 0, frontNext: 0, flashSky: 0, bossDown: false, rainAtBoss: 0, mapScore: 0 };
+// mejoras de colmena acumuladas
+const U = { bees: 0, respawn: 1, power: 1, speed: 1, cd: 1, queen: false, wet: 1, hive: 1, dive: 1, boss: 0 };
+const maxBees = () => P.maxBees + U.bees;
+const SW = { x: HIVE.x - 2, z: HIVE.z + 1.5, vx: 0, vz: 0, y: P.flyY, ball: false, ballK: 0, diveT: 0, diveCd: 0, dvx: 0, dvz: 0, pulse: 0, sq: 0, R: P.looseR };
+const Q = { x: 0, z: 0, y: P.flyY, vx: 0, vz: 0, mode: 'patrol', tx: 0, tz: 0, think: 0, cd: 0 };
+const T = { on: false, x: 0, z: 0, vx: 0, vz: 0, hp: P.boss.hp, wet: 0, hitCd: 0, tx: 0, tz: 0, retarget: 0, ign: 0, emb: 0, dying: 0, flash: 0, wetSaid: false };
+const mouse = { x: 0, y: 0, nx: 0, ny: 0, gx: SW.x, gz: SW.z, has: false };
+let burningList = [];
+const volleys = [];
+
+// ===================== Fuego =====================
+function ignite(c, i0 = 0.35) {
+  if (c < 0 || st[c] !== 0 || !isFuel(type[c]) || burnT[c] <= 0) return false;
+  st[c] = 1; I[c] = i0; H[c] = 0; return true;
+}
+function igniteR(x, z, r, i0 = 0.6) { for (let c = 0; c < NC; c++) if (Math.hypot(cxOf(c) - x, czOf(c) - z) < r) ignite(c, i0); }
+function windF(di, dj) { const l = Math.hypot(di, dj); return Math.max(0.2, 1 + G.windS * 1.1 * (di * G.wx + dj * G.wz) / l); }
+const NBR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const NBR = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function fireTick(dt) {
+  const play = G.mode === 'play' && !G.result;
+  const spread = (G.mode === 'play' || G.mode === 'end') && !G.raining;
+  inc.fill(0);
+  burningList = [];
+  let hh = 0;
+  for (let c = 0; c < NC; c++) {
+    if (st[c] !== 1) continue;
+    if (G.mode !== 'title') burnT[c] -= dt;
+    I[c] = Math.min(Math.min(1, burnT[c] / 3), I[c] + dt * P.regrow);
+    if (G.raining) I[c] -= dt * 0.8;
+    if (burnT[c] <= 0 || I[c] <= 0) {
+      if (burnT[c] <= 0) { st[c] = 2; chr[c] = 1; } else { st[c] = 0; W[c] = 20; }
+      I[c] = 0; continue;
+    }
+    burningList.push(c);
+    chr[c] = Math.min(1, chr[c] + dt * 0.07);
+    const i = c % GW, j = (c / GW) | 0;
+    if (spread) for (const [di, dj] of NBR) {
+      const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= GW || jj >= GD) continue;
+      inc[ii + jj * GW] += I[c] * P.spreadK * windF(di, dj) * (di && dj ? 0.7 : 1);
+    }
+    if (spread && type[c] === T_TREE && I[c] > 0.5 && Math.random() < P.emberRate * G.windS * dt * 10 * I[c]) spawnEmberCell(c);
+    const dh = Math.hypot(cxOf(c) - HIVE.x, czOf(c) - HIVE.z);
+    if (dh < P.hiveR) hh += I[c] * (1 - dh / P.hiveR);
+  }
+  // calor en las celdas que aún no arden
+  if (spread) for (let c = 0; c < NC; c++) {
+    if (st[c] !== 0 || !isFuel(type[c]) || burnT[c] <= 0) continue;
+    let k = inc[c];
+    if (W[c] > 0) { k *= 0.1; W[c] = Math.max(0, W[c] - dt); }
+    if (type[c] === T_GRASS) k *= 1.2; else if (type[c] === T_FLOWER) k *= 0.85; else if (type[c] === T_FARM) k *= 0.8;
+    H[c] += k * dt - P.coolK * H[c] * dt;
+    if (H[c] >= 1) ignite(c);
+  } else for (let c = 0; c < NC; c++) if (W[c] > 0) W[c] = Math.max(0, W[c] - dt * 0.5);
+  // humo: sube en cada fuego y lo arrastra el viento
+  const ui = Math.round(G.wx * 1.2), uj = Math.round(G.wz * 1.2);
+  for (let c = 0; c < NC; c++) {
+    const i = c % GW, j = (c / GW) | 0, ii = i - ui, jj = j - uj;
+    const up = (ii >= 0 && jj >= 0 && ii < GW && jj < GD) ? S[ii + jj * GW] : 0;
+    S2[c] = Math.min(1.3, I[c] * 0.95 + up * 0.5 + S[c] * 0.2);
+  }
+  S.set(S2);
+  // colmena
+  if (play) {
+    if (hh > 0) { G.hiveHeat += hh * P.hiveHeatK * U.hive * dt; } else G.hiveHeat = Math.max(0, G.hiveHeat - P.hiveCool * dt);
+    if (G.hiveHeat >= 1) { G.hiveHeat = 1; lose('hive'); }
+    if (G.hiveHeat > 0.5 && !G.hiveWarned) { G.hiveWarned = true; bigText('¡LA COLMENA SE CALIENTA!', 'APAGA EL FUEGO CERCA DEL ROBLE', 1.5, 'fire'); SND.hiveHit(); }
+    if (G.hiveHeat < 0.25) G.hiveWarned = false;
+  }
+  // flores quemadas
+  for (let k = 0; k < FLOWERS.length; k++) {
+    const f = FSTATE[k]; if (!f.alive) continue;
+    let burnt = 0, tot = 0, near = 0;
+    for (let c = 0; c < NC; c++) if (flowOf[c] === k) { tot++; if (st[c] === 2) burnt++; }
+    for (const c of burningList) if (Math.hypot(cxOf(c) - FLOWERS[k].x, czOf(c) - FLOWERS[k].z) < 3.8) near++;
+    f.warn = near > 0 && !f.saved ? 1 : 0;
+    if (burnt > tot * 0.5) { f.alive = false; f.warn = 0; drawFlowers(); if (G.mode === 'play') floatText('flores perdidas', FLOWERS[k].x, 1.5, FLOWERS[k].z, '#ff8fb8', 1.6, 1.2, 'flp' + k); }
+  }
+  // granjas: si arde casi la mitad del corral, la granja se pierde
+  for (let k = 0; k < FARMS.length; k++) {
+    const f = FARMST[k]; if (!f.alive) continue;
+    let burnt = 0, tot = 0, near = 0;
+    for (let c = 0; c < NC; c++) if (farmOf[c] === k) { tot++; if (st[c] === 2) burnt++; else if (st[c] === 1) burnt += 0.35; }
+    for (const c of burningList) if (Math.hypot(cxOf(c) - FARMS[k].x, czOf(c) - FARMS[k].z) < 4.2) near++;
+    f.warn = near > 0 ? 1 : 0;
+    if (burnt > tot * 0.45) {
+      f.alive = false; f.warn = 0; G.farmsLost++; burnFarm(k);
+      const F = FARMS[k];
+      for (let n = 0; n < 24; n++) smoke.spawn(F.x + rand(-1.2, 1.2), rand(0.5, 2.5), F.z + rand(-1.2, 1.2), rand(-1, 1), rand(1.5, 3), rand(-1, 1), rand(2, 3.5), 1, 4, 0.6, CS.smokeD, 0.4);
+      if (G.mode === 'play') { floatText('¡GRANJA PERDIDA!', F.x, 3, F.z, '#ff5a1f', 2.2, 1.4, 'farm' + k); SND.hiveHit(); J.shake(0.3); }
+    }
+  }
+  // bosque salvado
+  let saved = 0;
+  for (let c = 0; c < NC; c++) if (fuelMax[c] > 0) saved += st[c] === 2 ? 0 : st[c] === 1 ? 0.5 : 1;
+  G.forest = G.fuelCells ? saved / G.fuelCells : 1;
+  G.burning = burningList.length;
+  updateBurnTex(); updateTreeColors();
+}
+function updateBurnTex() {
+  for (let c = 0; c < NC; c++) {
+    const o = c * 4;
+    burnData[o] = chr[c] * 255;
+    burnData[o + 1] = Math.min(1, W[c] / 8) * 255;
+    burnData[o + 2] = (st[c] === 1 ? I[c] : st[c] === 2 ? 0.14 : 0) * 255;
+    let a = 0; const t = type[c];
+    if (t === T_WATER) a = 255; else if (t === T_PUDDLE) { const p = PSTATE[pudOf[c]], d = Math.hypot(cxOf(c) - PUDDLES[pudOf[c]].x, czOf(c) - PUDDLES[pudOf[c]].z); a = d < PUDDLES[pudOf[c]].r * Math.sqrt(p.cap / p.max) + 0.3 ? 255 : 0; }
+    burnData[o + 3] = a;
+  }
+  burnTex.needsUpdate = true;
+  if (waterDirty) updateWaterTex();
+}
+function updateTreeColors() {
+  const cm = TK.mesh, ga = TK.glowA;
+  for (let k = 0; k < NT; k++) {
+    const t = trees[k], c = t.c, s = st[c];
+    if (s === 2) { if (t.vis !== 2) { t.vis = 2; placeTree(k, true); cm.instanceMatrix.needsUpdate = trunks.instanceMatrix.needsUpdate = true; trunks.setColorAt(k, BURNT); } cm.setColorAt(k, BURNT); ga.setX(k, G.raining ? 0 : 0.025); continue; }
+    if (s === 1) { TMPC.copy(t.base).lerp(BURNC, 0.75 + chr[c] * 0.25); cm.setColorAt(k, TMPC); ga.setX(k, 0.35 + I[c] * 1.1); continue; }
+    TMPC.copy(t.base);
+    if (chr[c] > 0) TMPC.lerp(BURNT, chr[c] * 0.85);
+    if (H[c] > 0.15) TMPC.lerp(HEATC, Math.min(0.6, H[c] * 0.5));
+    if (W[c] > 0) TMPC.lerp(WETC, 0.35);
+    cm.setColorAt(k, TMPC); ga.setX(k, 0);
+  }
+  if (cm.instanceColor) cm.instanceColor.needsUpdate = true;
+  if (trunks.instanceColor) trunks.instanceColor.needsUpdate = true;
+  ga.needsUpdate = true;
+}
+
+// ===================== Agua =====================
+let volleyId = 0;
+function releaseWater(g = 0) {
+  const A = g ? Q : SW;
+  const vol = { id: ++volleyId, left: 0, count: 0, pts: 0, x: A.x, z: A.z, dive: !g && SW.diveT > 0, q: !!g, ft: null, wetHits: 0 };
+  let n = 0;
+  for (let i = 0; i < NB; i++) {
+    if (!alive[i] || !drop[i] || grp[i] !== g) continue;
+    const d = drops.find(o => !o.on); if (!d) break;
+    drop[i] = 0; n++;
+    d.on = true; d.x = bx[i]; d.y = by[i] - 0.1; d.z = bz[i];
+    d.vx = bvx[i] * 0.25 + A.vx * 0.55; d.vz = bvz[i] * 0.25 + A.vz * 0.55; d.vy = -P.dropFall + rand(-1, 0.6); d.vol = vol;
+    bvy[i] += rand(2, 4.5);
+  }
+  if (!n) { if (!g) { SND.dry(); floatText('¡SIN AGUA! → al río', SW.x, SW.y + 1.2, SW.z, '#bfe6ff', 1.9, 0.9, 'dry'); } return; }
+  vol.left = n; volleys.push(vol); dropN += n;
+  if (g) { SND.queen(); return; }
+  SW.pulse = 1; SW.sq = 0.35;
+  SND.release(); J.shake(0.06 + n / 2500, 0, -1);
+  glow.spawn(SW.x, SW.y, SW.z, 0, 0, 0, 0.25, 1.5, 4.5, 0.7, CS.honey);
+}
+function dropStep(h) {
+  for (const d of drops) {
+    if (!d.on) continue;
+    d.vy -= 24 * h; d.x += d.vx * h; d.y += d.vy * h; d.z += d.vz * h;
+    if (d.y <= 0.08) { d.on = false; landDrop(d); }
+  }
+}
+function landDrop(d) {
+  const vol = d.vol, c = cellAt(d.x, d.z);
+  const power = P.dropPower * U.power * (vol.dive ? P.divePowerMul * U.dive : 1), wet = P.dropWet * U.wet;
+  if (Math.random() < 0.4) for (let k = 0; k < 2; k++) splash.spawn(d.x, 0.1, d.z, rand(-1.5, 1.5), rand(2, 4), rand(-1.5, 1.5), 0.35, 0.8, CS.water);
+  // el agua que cae sobre el tornado lo moja (más lento, golpes dobles)
+  if (T.on && !T.dying && Math.hypot(d.x - T.x, d.z - T.z) < 2.4) {
+    T.wet = Math.min(1, T.wet + (vol.q ? 0.006 : 0.013) * (vol.dive ? 1.6 : 1) * U.power); vol.wetHits++;
+    if (Math.random() < 0.35) steam.spawn(d.x, rand(0.5, 3.5), d.z, rand(-1, 1), rand(2, 4.5), rand(-1, 1), 0.7, 0.6, 2, 0.65, CS.steam, 1.2);
+  }
+  if (c >= 0) {
+    // la gota salpica también a las 4 celdas vecinas
+    const i0 = c % GW, j0 = (c / GW) | 0;
+    for (const [di, dj] of NBR4) { const ii = i0 + di, jj = j0 + dj; if (ii < 0 || jj < 0 || ii >= GW || jj >= GD) continue; const c2 = ii + jj * GW;
+      if (st[c2] === 1) { I[c2] -= power * 0.3; if (I[c2] <= 0) extinguish(c2, vol); } else if (isFuel(type[c2])) W[c2] = Math.max(W[c2], wet * 0.5); }
+    if (st[c] === 1) {
+      I[c] -= power; S[c] *= 0.7;
+      if (Math.random() < 0.3) steam.spawn(d.x, 0.4, d.z, 0, rand(2, 4), 0, 0.6, 0.4, 1.4, 0.55, CS.steam);
+      if (I[c] <= 0) extinguish(c, vol);
+    } else if (isFuel(type[c]) || st[c] === 2) { W[c] = Math.max(W[c], wet); H[c] *= 0.2; }
+    const dh = Math.hypot(d.x - HIVE.x, d.z - HIVE.z); if (dh < 3.5) G.hiveHeat = Math.max(0, G.hiveHeat - 0.0025);
+  }
+  vol.left--;
+  if (vol.left <= 0) finishVolley(vol);
+}
+function extinguish(c, vol) {
+  st[c] = 0; I[c] = 0; H[c] = 0; W[c] = P.dropWet * U.wet * 1.4; S[c] = 0;
+  const x = cxOf(c), z = czOf(c);
+  vol.count++; G.ext++;
+  const pts = P.cellPts * (vol.q ? 1 : Math.min(1 + G.combo, 10));
+  vol.pts += pts; G.score += pts;
+  if (G.mode === 'title') return;
+  steamBurst(x, z, vol.q ? 4 : 7, vol.q ? 0.7 : 1);
+  if (vol.q) {
+    if (Math.random() < 0.5) SND.sizzle(false);
+    vol.ft = floatText(`reina +${vol.pts}`, vol.x, 2.4, vol.z, '#ffd23a', 1.7, 0.9, 'queen');
+  } else {
+    for (let k = 0; k < 5; k++) splash.spawn(x, 0.4, z, rand(-3, 3), rand(3, 6), rand(-3, 3), 0.45, 1.1, CS.light);
+    SND.sizzle(false);
+    J.shake(0.07);
+    if (vol.count === 1) J.stop(35);
+    if (vol.count === 4) { J.stop(70); J.flash(70, '#fff1c1', 0.22); J.shake(0.2); SND.sizzle(true); }
+    if (vol.count === 9) { J.stop(110); J.flash(110, '#fff1c1', 0.35); J.shake(0.35); J.slow(260, 0.35); ring(vol.x, vol.z, 0.5, 6, 0.5, CS.light); }
+    // texto de puntos fusionado por volea
+    const label = `+${vol.pts}`;
+    if (vol.ft && vol.ft.on && vol.ft.key === vol.id) { vol.ft.el.textContent = label; vol.ft.t = Math.min(vol.ft.t, 0.1); vol.ft.size = Math.min(4, 2 + vol.count * 0.12); styleFloat(vol.ft); }
+    else vol.ft = floatText(label, vol.x, 2.6, vol.z, '#fff1c1', 2.2, 1.1, vol.id);
+    if (!G.firstExt) {
+      G.firstExt = true;
+      J.slow(520, 0.28); J.flash(120, '#fff1c1', 0.55); J.stop(90); J.shake(0.45);
+      SND.sizzle(true); SFX.tone(1800, 400, 0.6, 'sine', 0.1);
+      for (let k = 0; k < 28; k++) steam.spawn(x + rand(-1.2, 1.2), rand(0.2, 1), z + rand(-1.2, 1.2), rand(-1.5, 1.5), rand(5, 10), rand(-1.5, 1.5), rand(1.2, 2.2), 1, 4.5, 0.85, CS.steam, 1.2);
+      ring(x, z, 0.3, 7, 0.6, CS.light); blastLight.position.set(x, 2, z); blastLight.intensity = 90;
+      if (MI === 0) bigText('¡SSSSHHH!', 'PRIMER FUEGO APAGADO', 1.2, 'cool');
+    }
+  }
+  // flores cercanas a salvo
+  for (let k = 0; k < FLOWERS.length; k++) {
+    const f = FSTATE[k], F = FLOWERS[k];
+    if (!f.alive || f.saved || Math.hypot(x - F.x, z - F.z) > 3.6) continue;
+    f.saved = true; G.flowersSaved++; f.warn = 0; drawFlowers();
+    for (let n = 0; n < P.flowerBees; n++) spawnBee(F.x + rand(-1, 1), 0.5, F.z + rand(-1, 1), true, 0);
+    for (let n = 0; n < 40; n++) pollen.spawn(F.x + rand(-1.3, 1.3), rand(0.2, 1.2), F.z + rand(-1.3, 1.3), rand(-1, 1), rand(1, 4), rand(-1, 1), rand(0.8, 1.6), 1.3, Math.random() < 0.5 ? CS.pollen : CS.petal);
+    SND.flowers(); G.score += 500;
+    floatText(`¡FLORES A SALVO! +${P.flowerBees} abejas`, F.x, 2.2, F.z, '#ff8fb8', 2.1, 1.5, 'fl' + k);
+  }
+}
+function finishVolley(vol) {
+  const i = volleys.indexOf(vol); if (i >= 0) volleys.splice(i, 1);
+  if (vol.count > 0 && G.mode === 'play' && !vol.q) {
+    G.combo++; G.comboT = P.comboTime; G.maxCombo = Math.max(G.maxCombo, G.combo); SND.combo(G.combo);
+    hud.combo.classList.remove('pop'); void hud.combo.offsetWidth; hud.combo.classList.add('pop');
+  }
+  if (!vol.q && vol.wetHits > 6 && T.on && T.wet > 0.3 && !T.wetSaid && !G.result) { T.wetSaid = true; floatText('¡MOJADO! ahora: picado en bola', T.x, 7, T.z, '#bfe6ff', 2.1, 1.4, 'torwet'); SFX.tone(900, 1500, 0.15, 'sine', 0.1); }
+}
+// ===================== Abejas =====================
+function spawnBee(x, y, z, withDrop, g = 0) {
+  for (let i = 0; i < NB; i++) if (!alive[i]) {
+    alive[i] = 1; grp[i] = g; drop[i] = withDrop ? 1 : 0; bx[i] = x; by[i] = y; bz[i] = z; bvx[i] = rand(-2, 2); bvy[i] = rand(1, 3); bvz[i] = rand(-2, 2);
+    if (g) G.bees2++; else G.bees++;
+    return i;
+  }
+  return -1;
+}
+function killBee(i) {
+  alive[i] = 0; if (grp[i]) G.bees2--; else G.bees--; G.lost++;
+  deadBees.spawn(bx[i], by[i], bz[i], bvx[i] * 0.3, 1, bvz[i] * 0.3, 1.2, 1, CS.dead);
+  if (Math.random() < 0.5) sparks.spawn(bx[i], by[i], bz[i], rand(-1, 1), 2, rand(-1, 1), 0.25, 0.8, CS.ember);
+  SND.tick();
+}
+function swarmStep(h) {
+  // ancla del enjambre: sigue al ratón con inercia (muelle casi crítico, sin retraso de entrada)
+  const play = G.mode === 'play' && !G.result;
+  let tx = mouse.gx, tz = mouse.gz;
+  if (G.mode === 'title' || !play) { const a = G.time * 0.45; tx = HIVE.x - 5 + Math.cos(a) * 4.5; tz = HIVE.z - 3 + Math.sin(a) * 3; if (G.mode === 'end' && G.result !== 'win') { tx = SW.x; tz = SW.z; } }
+  let dx = tx - SW.x, dz = tz - SW.z; const dl = Math.hypot(dx, dz);
+  if (dl < P.deadZone) { dx = 0; dz = 0; }
+  const K = P.swarmK * U.speed;
+  SW.vx += (dx * K - SW.vx * P.swarmC) * h; SW.vz += (dz * K - SW.vz * P.swarmC) * h;
+  if (SW.diveT > 0) { SW.diveT -= h; SW.vx = lerp(SW.vx, SW.dvx, 0.25); SW.vz = lerp(SW.vz, SW.dvz, 0.25); }
+  const vmax = SW.diveT > 0 ? P.diveSpeed : lerp(P.swarmMax * U.speed, P.ballMax * U.speed, SW.ballK), vl = Math.hypot(SW.vx, SW.vz);
+  if (vl > vmax) { SW.vx *= vmax / vl; SW.vz *= vmax / vl; }
+  SW.x = clamp(SW.x + SW.vx * h, -HX + 0.5, HX - 0.5); SW.z = clamp(SW.z + SW.vz * h, -HZ + 0.5, HZ - 0.5);
+  SW.diveCd -= h;
+  SW.ballK = damp(SW.ballK, SW.ball ? 1 : 0, 16, h);
+  SW.pulse = damp(SW.pulse, 0, 6, h);
+  // altura: baja a beber sobre el agua, se lanza en picado
+  let ty = P.flyY;
+  if (G.water < G.bees * 0.97 && waterAt(SW.x, SW.z) > -2) ty = P.drinkY;
+  if (SW.diveT > 0) ty = P.diveY;
+  if (G.mode === 'title') ty = 3.6 + Math.sin(G.time) * 0.5;
+  SW.y = damp(SW.y, ty, SW.diveT > 0 ? 18 : 6, h);
+  // abejas
+  const R = lerp(P.looseR * (0.65 + 0.35 * Math.sqrt(Math.max(G.bees, 30) / P.startBees)), P.ballR, SW.ballK) * (1 + SW.pulse * 0.45) * (SW.y < 1.7 ? 0.8 : 1);
+  SW.R = R;
+  const vm = Math.hypot(SW.vx, SW.vz), ux = vm > 0.1 ? SW.vx / vm : 0, uz = vm > 0.1 ? SW.vz / vm : 0;
+  const stretch = 1 + Math.min(vm / 16, 1) * 0.5 + (SW.diveT > 0 ? 0.9 : 0);
+  const t = G.time, ballMul = 1 + SW.ballK * 1.2, R1 = 1.05;
+  // bebiendo: el centro del enjambre está bajo sobre el agua y todas las abejas cargan poco a poco
+  const drinkW = SW.y < 1.7 ? waterAt(SW.x, SW.z) : -2, drinkW2 = Q.y < 1.7 ? waterAt(Q.x, Q.z) : -2;
+  let water = 0, water2 = 0, n0 = 0, n1 = 0;
+  const tor = T.on && !T.dying && play;
+  for (let i = 0; i < NB; i++) {
+    if (!alive[i]) continue;
+    const g = grp[i];
+    let ox = box[i] + Math.sin(t * 1.3 + bph[i]) * 0.22, oy = boy[i] * 0.55 + Math.sin(t * 2.1 + bph[i] * 2) * 0.15, oz = boz[i] + Math.cos(t * 1.1 + bph[i]) * 0.22;
+    let tx2, ty2, tz2, k, rx, rz, sw;
+    if (g) {
+      n1++;
+      tx2 = Q.x + ox * R1; ty2 = Q.y + oy * R1; tz2 = Q.z + oz * R1; k = bk[i] * 1.4; rx = bx[i] - Q.x; rz = bz[i] - Q.z; sw = 2.2;
+    } else {
+      n0++;
+      const al = ox * ux + oz * uz; ox += ux * al * (stretch - 1); oz += uz * al * (stretch - 1);
+      tx2 = SW.x + ox * R; ty2 = SW.y + oy * R * (1 - SW.ballK * 0.3); tz2 = SW.z + oz * R;
+      k = bk[i] * ballMul; rx = bx[i] - SW.x; rz = bz[i] - SW.z; sw = 1.6 * (1 - SW.ballK * 0.5);
+    }
+    const cdm = Math.sqrt(k) * 1.15;
+    // giro del remolino alrededor del centro
+    bvx[i] += ((tx2 - bx[i]) * k - bvx[i] * cdm - rz * sw) * h;
+    bvy[i] += ((ty2 - by[i]) * k - bvy[i] * cdm) * h;
+    bvz[i] += ((tz2 - bz[i]) * k - bvz[i] * cdm + rx * sw) * h;
+    bx[i] += bvx[i] * h; by[i] += bvy[i] * h; bz[i] += bvz[i] * h;
+    if (by[i] < 0.25) { by[i] = 0.25; bvy[i] = Math.abs(bvy[i]) * 0.3; }
+    // recarga en el río o en un charco
+    const dW = g ? drinkW2 : drinkW;
+    if (!drop[i] && (by[i] < 1.7 || (dW > -2 && Math.random() < h * 5))) {
+      const w = by[i] < 1.7 ? waterAt(bx[i], bz[i]) : dW;
+      if (w > -2) {
+        drop[i] = 1; G.refills++;
+        if (w >= 0) { PSTATE[w].cap -= 1; if (PSTATE[w].cap % 8 === 0) waterDirty = true; if (PSTATE[w].cap <= 0) { PSTATE[w].cap = 0; waterDirty = true; if (G.mode === 'play') floatText('charco seco', PUDDLES[w].x, 1.2, PUDDLES[w].z, '#bfe6ff', 1.5, 1, 'pd' + w); } }
+        if (Math.random() < 0.25) splash.spawn(bx[i], 0.12, bz[i], rand(-1, 1), rand(2, 3.5), rand(-1, 1), 0.3, 0.7, CS.water);
+        if (G.mode === 'play' && !g) SND.plink(G.water / Math.max(1, G.bees));
+      }
+    }
+    if (drop[i]) { if (g) water2++; else water++; }
+    // humo, brasas y tornado matan abejas sueltas
+    if (play) {
+      const c = cellAt(bx[i], bz[i]);
+      let d = 0;
+      if (c >= 0) d = Math.max(0, S[c] - P.smokeSafe) * 1.2 + (st[c] === 1 && by[i] < 2.7 ? I[c] * 0.9 : 0);
+      if (tor && Math.hypot(bx[i] - T.x, bz[i] - T.z) < 2.1 && by[i] < 10) d += P.boss.burnBees * (1 - T.wet * 0.6);
+      if (d > 0) { d *= g ? 0.35 : SW.ballK > 0.6 ? P.ballProtect : 1; if (Math.random() < d * P.beeDeathK * h) killBee(i); }
+    }
+  }
+  G.water = water; G.water2 = water2; G.bees = n0; G.bees2 = n1;
+  // reposición desde la colmena
+  if (play || G.mode === 'title') {
+    G.respawnT += h;
+    if (G.respawnT >= P.respawnEvery * U.respawn) { G.respawnT = 0; if (G.bees < maxBees()) spawnBee(HV.mouth.x + rand(-0.3, 0.3), HV.mouth.y, HV.mouth.z, false, 0); }
+    if (U.queen) { G.respawn2T += h; if (G.respawn2T >= 1.2) { G.respawn2T = 0; if (G.bees2 < P.queenBees) spawnBee(HV.mouth.x, HV.mouth.y, HV.mouth.z, false, 1); } }
+  }
+  if (play && G.bees <= 0) lose('bees');
+}
+// la reina patrulla sola: bebe, busca el fuego más peligroso para la colmena y suelta el agua encima
+function queenStep(h) {
+  if (!U.queen || G.mode !== 'play') return;
+  Q.think -= h; Q.cd -= h;
+  if (Q.think <= 0) {
+    Q.think = 0.35;
+    if (G.water2 < G.bees2 * 0.55 || G.bees2 === 0) {
+      let best = -1, bd = 1e9;
+      for (const c of waterCells) { if (type[c] === T_PUDDLE && PSTATE[pudOf[c]].cap <= 0) continue; const d = Math.hypot(cxOf(c) - Q.x, czOf(c) - Q.z); if (d < bd) { bd = d; best = c; } }
+      Q.mode = 'drink'; if (best >= 0) { Q.tx = cxOf(best); Q.tz = czOf(best); }
+    } else {
+      let best = -1, bs = 1e9;
+      for (const c of burningList) { const x = cxOf(c), z = czOf(c), s = Math.hypot(x - HIVE.x, z - HIVE.z) + Math.hypot(x - Q.x, z - Q.z) * 0.35 - I[c] * 2; if (s < bs) { bs = s; best = c; } }
+      if (best >= 0) { Q.mode = 'fire'; Q.tx = cxOf(best); Q.tz = czOf(best); }
+      else { Q.mode = 'patrol'; const a = G.time * 0.5; Q.tx = HIVE.x + Math.cos(a) * 4.5; Q.tz = HIVE.z - 2.5 + Math.sin(a) * 3; }
+    }
+  }
+  const dx = Q.tx - Q.x, dz = Q.tz - Q.z, d = Math.hypot(dx, dz);
+  Q.vx += (dx * 22 - Q.vx * 9) * h; Q.vz += (dz * 22 - Q.vz * 9) * h;
+  const vm = Math.hypot(Q.vx, Q.vz), vmax = P.queenMax * U.speed; if (vm > vmax) { Q.vx *= vmax / vm; Q.vz *= vmax / vm; }
+  Q.x = clamp(Q.x + Q.vx * h, -HX + 0.5, HX - 0.5); Q.z = clamp(Q.z + Q.vz * h, -HZ + 0.5, HZ - 0.5);
+  Q.y = damp(Q.y, Q.mode === 'drink' && d < 1.5 ? P.drinkY : P.flyY - 0.4, 5, h);
+  if (Q.mode === 'fire' && d < 0.9 && Q.cd <= 0 && G.water2 > 0) { releaseWater(1); Q.cd = 1.1; }
+}
+function dive() {
+  if (SW.diveCd > 0) return;
+  let dx = mouse.gx - SW.x, dz = mouse.gz - SW.z; const l = Math.hypot(dx, dz);
+  if (l < 0.5) { const v = Math.hypot(SW.vx, SW.vz); if (v > 1) { dx = SW.vx; dz = SW.vz; } else { dx = 0; dz = -1; } }
+  const L = Math.hypot(dx, dz) || 1;
+  SW.dvx = dx / L * P.diveSpeed; SW.dvz = dz / L * P.diveSpeed; SW.vx = SW.dvx; SW.vz = SW.dvz;
+  SW.diveT = P.diveTime; SW.diveCd = P.diveCd * U.cd; SW.sq = -0.3; G.dives++;
+  SND.dive(); J.shake(0.12, -dx / L, 0);
+  for (let k = 0; k < 10; k++) glow.spawn(SW.x + rand(-1, 1), SW.y, SW.z + rand(-1, 1), -SW.dvx * 0.1, 0, -SW.dvz * 0.1, 0.3, 0.6, 1.8, 0.5, SW.ballK > 0.5 ? CS.fireHot : CS.honey);
+}
+
+// ===================== Brasas =====================
+function spawnEmberAt(x, y, z, vx, vy, vz, sky) {
+  const e = embersL.find(o => !o.on); if (!e) return null;
+  Object.assign(e, { on: true, x, y, z, vx, vy, vz, t: 0, sky: !!sky });
+  return e;
+}
+function spawnEmberCell(c) {
+  const sp = G.windS * P.windDrift * rand(0.8, 1.5);
+  spawnEmberAt(cxOf(c) + rand(-0.3, 0.3), 2.2, czOf(c) + rand(-0.3, 0.3), G.wx * sp + rand(-0.6, 0.6), rand(3, 5.5), G.wz * sp + rand(-0.6, 0.6), false);
+}
+function catchEmber(e) {
+  e.on = false; G.caught++;
+  G.catchN = G.catchT > 0 ? G.catchN + 1 : 1; G.catchT = 1.4;
+  const pts = P.catchPts * Math.min(G.catchN, 8) * (e.sky ? 2 : 1); G.score += pts;
+  for (let k = 0; k < 4; k++) steam.spawn(e.x, e.y, e.z, rand(-1, 1), rand(1, 3), rand(-1, 1), 0.5, 0.4, 1.4, 0.7, CS.steam, 1.5);
+  for (let k = 0; k < 6; k++) sparks.spawn(e.x, e.y, e.z, rand(-3, 3), rand(0, 4), rand(-3, 3), 0.3, 0.9, CS.light);
+  glow.spawn(e.x, e.y, e.z, 0, 0, 0, 0.25, 0.6, 2.4, 0.8, CS.light);
+  SND.catch(G.catchN); J.shake(0.05);
+  floatText(G.catchN > 1 ? `¡BRASAS x${G.catchN}! +${pts}` : `¡ATRAPADA! +${pts}`, e.x, e.y + 1, e.z, '#fff1c1', 2 + Math.min(G.catchN, 6) * 0.12, 1, 'catch');
+}
+function emberStep(h) {
+  const catching = G.mode === 'play' && !G.result && G.bees > 10;
+  const R2 = (SW.R * 1.15 + 0.3) ** 2;
+  if (G.catchT > 0) G.catchT -= h;
+  for (const e of embersL) {
+    if (!e.on) continue;
+    e.t += h;
+    if (e.sky) { e.vy = Math.max(-11, e.vy - 1.5 * h); } else e.vy -= 4.2 * h;
+    e.x += e.vx * h; e.y += e.vy * h; e.z += e.vz * h;
+    // el enjambre atrapa las brasas al vuelo
+    if (catching) { const dx = e.x - SW.x, dy = (e.y - SW.y) * 1.3, dz = e.z - SW.z; if (dx * dx + dy * dy + dz * dz < R2) { catchEmber(e); continue; } }
+    if (e.y <= 0.1) {
+      e.on = false;
+      const c = cellAt(e.x, e.z);
+      if (c >= 0 && st[c] === 0 && isFuel(type[c]) && W[c] <= 0 && !G.raining) {
+        if (Math.random() < (e.sky ? P.skyEmberIgnite : P.emberIgnite)) { if (ignite(c, 0.5)) { sparks.spawn(e.x, 0.2, e.z, 0, 3, 0, 0.4, 1.2, CS.fireHot); if (G.mode === 'play') SND.ignite(); } } else H[c] += 0.45;
+      }
+      for (let k = 0; k < (e.sky ? 10 : 4); k++) sparks.spawn(e.x, 0.15, e.z, rand(-2, 2), rand(1, 3), rand(-2, 2), 0.3, 0.9, CS.ember);
+    }
+  }
+}
+
+// ===================== Viento =====================
+function windStep(h) {
+  if (G.mode !== 'play' || G.raining) return;
+  if (!G.windWarned && G.time >= G.windNext - P.windWarn) {
+    G.windWarned = true;
+    // a veces apunta a la colmena desde el centro del fuego (aviso solo en la brújula: sin cartel)
+    let a;
+    const fc = fireCentroid();
+    if (fc && Math.random() < 0.4) a = Math.atan2(HIVE.z - fc.z, HIVE.x - fc.x) + rand(-0.35, 0.35);
+    else a = G.windA + (Math.random() < 0.5 ? 1 : -1) * rand(1.2, 2.6);
+    G.windTo = a; G.windSTo = rand(P.windMin, P.windMax);
+    SND.wind();
+  }
+  if (G.windWarned && G.time >= G.windNext) { G.windWarned = false; G.turning = true; G.windNext = G.time + rand(P.windEvery[0], P.windEvery[1]); }
+  if (G.turning) {
+    let d = G.windTo - G.windA; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
+    G.windA += clamp(d, -1.8 * h, 1.8 * h); G.windS = damp(G.windS, G.windSTo, 2, h);
+    if (Math.abs(d) < 0.01) { G.windA = G.windTo; G.turning = false; }
+  }
+  G.wx = Math.cos(G.windA); G.wz = Math.sin(G.windA);
+}
+function fireCentroid() {
+  if (!burningList.length) return null;
+  let x = 0, z = 0; for (const c of burningList) { x += cxOf(c); z += czOf(c); }
+  return { x: x / burningList.length, z: z / burningList.length };
+}
+function windToHive(a) {
+  const fc = fireCentroid(); if (!fc) return false;
+  const hx = HIVE.x - fc.x, hz = HIVE.z - fc.z, l = Math.hypot(hx, hz) || 1;
+  return (Math.cos(a) * hx + Math.sin(a) * hz) / l > 0.75;
+}
+
+// ===================== Textos flotantes y cola de textos grandes =====================
+const floatsEl = document.getElementById('floats');
+const floats = [];
+function styleFloat(f) { f.el.style.fontSize = `max(${(f.size * 6) | 0}px, calc(var(--u)*${f.size}))`; }
+function floatText(txt, x, y, z, color = '#fff1c1', size = 2.2, life = 0.9, key = null) {
+  // fusión: si ya hay uno con la misma clave, se reutiliza
+  if (key !== null) { const f0 = floats.find(o => o.on && o.key === key); if (f0) { f0.el.textContent = txt; f0.t = 0; f0.x = x; f0.z = z; return f0; } }
+  const act = floats.filter(o => o.on);
+  if (act.length >= 3) { act.sort((a, b) => b.t / b.life - a.t / a.life); act[0].on = false; act[0].el.style.display = 'none'; }
+  let f = floats.find(o => !o.on);
+  if (!f) { const el = document.createElement('div'); el.className = 'ft ink'; floatsEl.appendChild(el); f = { el }; floats.push(f); }
+  // separación vertical con los textos vivos
+  let yy = y; for (const o of floats) if (o.on && Math.hypot(o.x - x, o.z - z) < 3 && Math.abs(o.y - yy) < 1.1) yy = o.y + 1.1;
+  Object.assign(f, { on: true, x, y: yy, z, t: 0, life, vy: 1.4, key, size });
+  f.el.textContent = txt; f.el.style.color = color; styleFloat(f); f.el.style.display = 'block';
+  return f;
+}
+const placed = [];
+function updateFloats(dt) {
+  placed.length = 0;
+  for (const f of floats) {
+    if (!f.on) continue;
+    f.t += dt; f.y += f.vy * dt; f.vy *= Math.exp(-2.5 * dt);
+    if (f.t >= f.life) { f.on = false; f.el.style.display = 'none'; continue; }
+    V1.set(f.x, f.y, f.z).project(camera);
+    const sx = (V1.x + 1) / 2 * innerWidth; let sy = (1 - V1.y) / 2 * innerHeight;
+    // apila con separación si choca con otro texto ya colocado
+    const fh = Math.max(f.size * 6, Math.min(innerWidth / 100, innerHeight / 56.2) * f.size) * 1.25, fw = f.el.textContent.length * fh * 0.36;
+    for (let guard = 0; guard < 4; guard++) { const o = placed.find(r => Math.abs(r.x - sx) < (r.w + fw) && Math.abs(r.y - sy) < fh); if (!o) break; sy = o.y - fh; }
+    placed.push({ x: sx, y: sy, w: fw });
+    const k = f.t / f.life, sc = k < 0.12 ? 1.5 - k / 0.12 * 0.5 : 1;
+    f.el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-50%) scale(${sc})`;
+    f.el.style.opacity = k > 0.7 ? (1 - k) / 0.3 : 1;
+  }
+}
+const bigEl = document.getElementById('big'), bigT = document.getElementById('bigT'), bigS = document.getElementById('bigS');
+const bigQ = []; let bigCur = null, bigGap = 0;
+function bigText(t, s = '', dur = 1.4, cls = '') { if (bigQ.length < 3) bigQ.push({ t, s, dur: Math.min(dur, 1.5), cls }); }   // carteles ≤1,5 s, en cola
+function updateBig(raw) {
+  if (bigCur) { bigCur.left -= raw; if (bigCur.left <= 0) { bigCur = null; bigEl.classList.remove('on'); bigGap = 0.18; } }
+  if (!bigCur) {
+    if (bigGap > 0) { bigGap -= raw; return; }
+    if (bigQ.length) { bigCur = bigQ.shift(); bigCur.left = bigCur.dur; bigT.textContent = bigCur.t; bigS.textContent = bigCur.s; bigEl.className = 'on ' + bigCur.cls; hud.help.classList.add('off'); }
+  }
+}
+// ===================== HUD =====================
+const $ = id => document.getElementById(id);
+const hud = { title: $('title'), end: $('end'), endT: $('endT'), endW: $('endW'), endS: $('endS'), endSt: $('endSt'), help: $('help'), tut: $('tut'), tutTxt: $('tutTxt'), tutBar: $('tutBar'),
+  beeN: $('beeN'), beeBar: $('beeBar'), waterN: $('waterN'), hiveBar: $('hiveBar'), hiveRow: $('hiveRow'), rainT: $('rainT'), rainBar: $('rainBar'), forestP: $('forestP'), score: $('score'), combo: $('combo'),
+  windBox: $('windBox'), windArrow: $('windArrow'), windGhost: $('windGhost'), windL: $('windL'), heat: $('heat'), mapName: $('mapName'), rainBox: $('rainBox'), bossBox: $('bossBox'), pips: $('pips'), bossW: $('bossW'),
+  farmRow: $('farmRow'), farmN: $('farmN'), queenRow: $('queenRow'), queenN: $('queenN'), up: $('up'), upH: $('upH'), upS: $('upS'), upRow: $('upRow') };
+const playEls = [...document.querySelectorAll('.play')];
+function setPlayHud(on) { for (const e of playEls) e.style.display = on ? '' : 'none'; if (!on) hud.bossBox.style.display = 'none'; }
+const TUT0 = [
+  { t: 'Mueve el <b>RATÓN</b>: el enjambre dorado te sigue', min: 3.5, max: 6 },
+  { t: '<b>CLIC IZQ.</b> encima del fuego marcado: ¡suelta el agua!', min: 2, max: 12 },
+  { t: '¿Sin agua? Pasa sobre el <b>RÍO</b> o un <b>CHARCO</b> y las abejas beben', min: 3, max: 10 },
+  { t: 'El humo mata abejas sueltas: mantén <b>CLIC DER.</b> para cruzarlo en bola', min: 3, max: 9 },
+  { t: '<b>ESPACIO</b>: picado rápido. Agua soltada en picado apaga más', min: 3, max: 8 },
+];
+let TUTL = TUT0;
+function tutList() {
+  if (MI === 0) return TUT0;
+  const l = [{ t: MAP.tip, min: 4.5, max: 6 }];
+  if (MAP.boss) l.push({ t: 'Tornado <b>MOJADO</b> (vida en azul) + picado en bola = <b>DOBLE GOLPE</b>', min: 4, max: 6 });
+  return l;
+}
+function tutStep(h) {
+  if (G.tut >= TUTL.length) return;
+  G.tutT += h;
+  const s = TUTL[G.tut];
+  let done = false;
+  if (MI === 0) {
+    if (G.tut === 0) done = Math.hypot(SW.x - (HIVE.x - 3), SW.z - (HIVE.z - 1)) > 4;
+    if (G.tut === 1) done = G.firstExt;
+    if (G.tut === 2) done = G.refills > 120;
+    if (G.tut === 3) done = G.ballT > 0.6;
+    if (G.tut === 4) done = G.dives > 0;
+  }
+  if ((done && G.tutT > s.min) || G.tutT > s.max) { G.tut++; G.tutT = 0; }
+}
+let lastHud = '', lastWind = '';
+function updateHud(raw) {
+  if (G.mode === 'play') {
+    const boss = !!MAP.boss, farmsA = FARMST.reduce((a, f) => a + (f.alive ? 1 : 0), 0);
+    const key = [G.bees, G.water, G.bees2, (G.hiveHeat * 100) | 0, (G.forest * 100) | 0, G.score, G.combo, boss ? T.hp + '_' + (T.wet > 0.3) : Math.ceil(MAP.rainAt - G.time), farmsA, G.raining].join('|');
+    if (key !== lastHud) {
+      lastHud = key;
+      hud.beeN.textContent = G.bees; hud.beeBar.style.width = clamp(G.bees / maxBees(), 0, 1) * 100 + '%';
+      hud.waterN.textContent = `${G.water} / ${G.bees}`;
+      hud.queenRow.style.display = U.queen ? '' : 'none'; hud.queenN.textContent = G.bees2;
+      hud.hiveBar.style.width = G.hiveHeat * 100 + '%'; hud.hiveRow.classList.toggle('hot', G.hiveHeat > 0.5);
+      if (!boss) {
+        const left = Math.max(0, Math.ceil(MAP.rainAt - G.time));
+        hud.rainT.textContent = G.raining ? '¡YA!' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        hud.rainBar.style.width = clamp(G.time / MAP.rainAt, 0, 1) * 100 + '%';
+      } else {
+        const pips = hud.pips.children, wet = T.wet > 0.3;
+        for (let k = 0; k < pips.length; k++) { pips[k].classList.toggle('off', k >= T.hp); pips[k].classList.toggle('wet', wet && k < T.hp); }
+        hud.bossW.textContent = T.hp <= 0 ? '¡DESHECHO!' : wet ? 'MOJADO · ¡PICADO EN BOLA = DOBLE!' : 'MÓJALO Y ATRAVIÉSALO EN PICADO EN BOLA';
+      }
+      const fp = Math.round(G.forest * 100); hud.forestP.textContent = fp + '%'; hud.forestP.classList.toggle('lo', !boss && G.forest < P.winForest);
+      if (FARMS.length) { hud.farmN.textContent = `${farmsA}/${FARMS.length}`; hud.farmN.classList.toggle('lo', farmsA < FARMS.length); }
+      hud.score.textContent = G.score.toLocaleString('es');
+      hud.combo.textContent = G.combo > 1 ? `COMBO x${G.combo}` : '';
+    }
+    // flecha del viento en coordenadas de pantalla; el aviso de giro va en la brújula (sin cartel central)
+    const sa = screenAngle(G.windA), ga = screenAngle(G.windTo);
+    hud.windArrow.style.transform = `rotate(${sa}rad) scaleX(${0.6 + G.windS * 0.4})`;
+    hud.windGhost.style.transform = `rotate(${ga}rad)`; hud.windGhost.style.opacity = G.windWarned ? 1 : 0;
+    hud.windBox.classList.toggle('warn', G.windWarned);
+    const wl = G.windWarned ? (windToHive(G.windTo) ? '¡A TU COLMENA!' : '¡GIRA!') : 'VIENTO';
+    if (wl !== lastWind) { lastWind = wl; hud.windL.textContent = wl; }
+    hud.heat.style.opacity = clamp((G.hiveHeat - 0.35) * 1.4, 0, 0.9) * (0.75 + 0.25 * Math.sin(J.time * 10));
+  } else hud.heat.style.opacity = 0;
+  if (G.mode === 'play' && G.tut < TUTL.length && !G.result) {
+    const id = MI + '_' + G.tut;
+    if (hud.tutTxt.dataset.i !== id) { hud.tutTxt.dataset.i = id; hud.tutTxt.innerHTML = TUTL[G.tut].t; }
+    hud.tut.classList.add('on'); hud.tutBar.style.width = clamp(G.tutT / TUTL[G.tut].min, 0, 1) * 100 + '%';
+  } else hud.tut.classList.remove('on');
+  if (G.mode === 'play' && !hud.help.classList.contains('off') && performance.now() - G.startReal > 6000) hud.help.classList.add('off');
+}
+function screenAngle(a) {
+  V1.set(SW.x, 0, SW.z).project(camera); V2.set(SW.x + Math.cos(a) * 3, 0, SW.z + Math.sin(a) * 3).project(camera);
+  return Math.atan2(-(V2.y - V1.y) * innerHeight, (V2.x - V1.x) * innerWidth);
+}
+
+// ===================== Mejoras de colmena =====================
+const SVGW = (b) => `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${b}</svg>`;
+const ICON = {
+  bee: SVGW('<ellipse cx="22" cy="22" rx="11" ry="7" fill="#fff1c1" opacity=".8" transform="rotate(-25 22 22)"/><ellipse cx="42" cy="22" rx="11" ry="7" fill="#fff1c1" opacity=".8" transform="rotate(25 42 22)"/><ellipse cx="32" cy="38" rx="13" ry="17" fill="#ffb000" stroke="#1b140c" stroke-width="3"/><path d="M20 34h24M19 42h26M22 50h20" stroke="#1b140c" stroke-width="4"/><text x="50" y="60" font-size="18" font-weight="900" fill="#fff1c1" stroke="#1b140c" stroke-width="1">+</text>'),
+  drop: SVGW('<path d="M32 6C24 22 14 32 14 42a18 18 0 0 0 36 0C50 32 40 22 32 6z" fill="#bfe6ff" stroke="#1b140c" stroke-width="3"/><ellipse cx="25" cy="42" rx="4" ry="7" fill="#fff" opacity=".7"/>'),
+  wing: SVGW('<ellipse cx="38" cy="26" rx="18" ry="9" fill="#fff1c1" stroke="#1b140c" stroke-width="3" transform="rotate(-20 38 26)"/><ellipse cx="38" cy="40" rx="14" ry="7" fill="#fff1c1" stroke="#1b140c" stroke-width="3" transform="rotate(15 38 40)"/><path d="M6 22h12M4 32h14M6 42h12" stroke="#ffb000" stroke-width="4" stroke-linecap="round"/>'),
+  crown: SVGW('<path d="M10 46l-2-28 13 12 11-18 11 18 13-12-2 28z" fill="#ffb000" stroke="#1b140c" stroke-width="3" stroke-linejoin="round"/><rect x="10" y="46" width="44" height="8" rx="2" fill="#ffd23a" stroke="#1b140c" stroke-width="3"/><circle cx="32" cy="36" r="4" fill="#ff5a1f"/>'),
+  dew: SVGW('<path d="M20 10c-5 10-10 15-10 21a10 10 0 0 0 20 0c0-6-5-11-10-21z" fill="#bfe6ff" stroke="#1b140c" stroke-width="3"/><path d="M44 18c-5 10-10 15-10 21a10 10 0 0 0 20 0c0-6-5-11-10-21z" fill="#bfe6ff" stroke="#1b140c" stroke-width="3"/><path d="M8 54h48" stroke="#2f6b3a" stroke-width="6" stroke-linecap="round"/>'),
+  hex: SVGW('<path d="M32 6l22 13v26L32 58 10 45V19z" fill="#ffb000" stroke="#1b140c" stroke-width="3"/><path d="M32 18l11 6v13l-11 6-11-6V24z" fill="#ffd23a" stroke="#1b140c" stroke-width="2"/><path d="M48 8l6 6M54 8l-6 6" stroke="#bfe6ff" stroke-width="3" stroke-linecap="round"/>'),
+  dive: SVGW('<circle cx="32" cy="42" r="14" fill="#ffb000" stroke="#1b140c" stroke-width="3"/><path d="M26 38l12 0M25 45h14" stroke="#1b140c" stroke-width="3"/><path d="M32 4v18M24 14l8 9 8-9" stroke="#ff5a1f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'),
+};
+const UPS = [
+  { id: 'enjambre', n: 'Más abejas', d: '+60 abejas en tu colmena, y nacen más deprisa', icon: 'bee', ap() { U.bees += 60; U.respawn *= 0.7; } },
+  { id: 'gotas', n: 'Gotas gordas', d: 'Cada gota apaga un 45 % más fuego', icon: 'drop', ap() { U.power *= 1.45; } },
+  { id: 'alas', n: 'Alas rápidas', d: 'Enjambre un 30 % más veloz y picados más seguidos', icon: 'wing', ap() { U.speed *= 1.3; U.cd *= 0.65; } },
+  { id: 'reina', n: 'Abeja reina', d: 'Un segundo enjambre pequeño patrulla solo y apaga el fuego cerca de la colmena', icon: 'crown', ap() { U.queen = true; } },
+  { id: 'rocio', n: 'Rocío espeso', d: 'El suelo mojado aguanta el doble sin prender', icon: 'dew', ap() { U.wet *= 2.2; } },
+  { id: 'panal', n: 'Panal de cera fría', d: 'La colmena se calienta la mitad de rápido', icon: 'hex', ap() { U.hive *= 0.5; } },
+  { id: 'picado', n: 'Picado ardiente', d: 'El agua en picado apaga el doble y el picado en bola golpea +1 al tornado', icon: 'dive', ap() { U.dive *= 1.8; U.boss += 1; } },
+];
+function showUpgrade() {
+  G.mode = 'up';
+  const pool = UPS.filter(u => !G.ups.includes(u.id));
+  for (let i = pool.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  G.upOpts = pool.slice(0, 3);
+  const fp = Math.round(G.forest * 100), fa = FARMST.reduce((a, f) => a + (f.alive ? 1 : 0), 0);
+  hud.upH.textContent = `¡${MAP.short} A SALVO!`;
+  hud.upS.innerHTML = `Bosque salvado <b>${fp} %</b>${FARMS.length ? ` · Granjas <b>${fa}/${FARMS.length}</b>` : ''} · Bonus <b>+${(G.lastBonus || 0).toLocaleString('es')}</b><br>Siguiente: <b>${MAPS[MI + 1].name}</b>`;
+  hud.upRow.innerHTML = G.upOpts.map((u, k) => `<div class="card" data-k="${k}" style="animation-delay:${k * 0.09}s"><span class="k">${k + 1}</span>${ICON[u.icon]}<div class="n">${u.n}</div><div class="d">${u.d}</div></div>`).join('');
+  hud.up.classList.add('on'); setPlayHud(false); hud.tut.classList.remove('on'); hud.help.classList.add('off');
+  bigQ.length = 0; bigCur = null; bigEl.classList.remove('on');
+  for (const f of floats) { f.on = false; f.el.style.display = 'none'; }
+}
+function chooseUp(k) {
+  if (G.mode !== 'up') return;
+  const u = G.upOpts[k]; if (!u) return;
+  u.ap(); G.ups.push(u.id);
+  SND.card(); J.flash(120, '#ffb000', 0.3);
+  hud.up.classList.remove('on');
+  startMap(MI + 1);
+  floatText(u.n.toUpperCase(), SW.x, SW.y + 2, SW.z, '#ffb000', 2.4, 1.4, 'upname');
+}
+hud.upRow.addEventListener('click', e => { const c = e.target.closest('.card'); if (c && !window.labPaused) chooseUp(+c.dataset.k); });
+
+// ===================== Mapas: carga y ciclo de partida =====================
+function applyMapLook() {
+  const s = MAP.sky;
+  skyU.uHor.value.setRGB(...s.hor); skyU.uMid.value.setRGB(...s.mid); skyU.uTop.value.setRGB(...s.top); skyU.uSunCol.value.setRGB(...s.sunCol); skyU.uCloud.value.setRGB(...s.cloud);
+  skyU.uSun.value.set(...s.sun).normalize(); skyU.uDisk.value = s.disk; skyU.uStars.value = s.stars; skyU.uMoon.value = s.moon;
+  FOG_DAY.setHex(MAP.fog); FOG_RAIN.setHex(MAP.rainFog); scene.fog.color.copy(FOG_DAY); scene.fog.near = MAP.fogN; scene.fog.far = MAP.fogF;
+  sun.color.setHex(MAP.sunC); sun.intensity = MAP.sunI; sun.position.set(s.sun[0] * 34, 24, s.sun[2] * 28);
+  hemi.color.setHex(MAP.hemiS); hemi.groundColor.setHex(MAP.hemiG); hemi.intensity = MAP.hemiI;
+  fill.color.setHex(MAP.fillC); fill.intensity = MAP.fillI;
+  valley.material.color.setHex(MAP.valley); mtnMat.color.setHex(MAP.mtn[0]); mtnMatD.color.setHex(MAP.mtn[1]); farTreeMat.color.setHex(MAP.far);
+  swarmLight.distance = MAP.swarmL[1];
+  renderer.toneMappingExposure = MAP.exposure;
+  groundHalo.material.opacity = MAP.night ? 0.75 : 0.5;
+}
+function loadMap(mi) {
+  MI = mi; MAP = MAPS[mi];
+  buildLayout();
+  const old = groundTex; groundTex = makeGroundTex(); groundMat.map = groundTex; groundMat.needsUpdate = true; if (old) old.dispose();
+  buildWalls(); buildTrees(); buildFlowers(); buildFarms(); placeOak(); applyMapLook();
+  resetSim();
+}
+function resetSim() {
+  st.fill(0); H.fill(0); I.fill(0); W.fill(0); S.fill(0); chr.fill(0);
+  G.fuelCells = 0;
+  for (let c = 0; c < NC; c++) { burnT[c] = fuelMax[c]; if (fuelMax[c] > 0) G.fuelCells++; }
+  PSTATE.forEach(p => p.cap = p.max); waterDirty = true;
+  FSTATE.forEach(f => { f.alive = true; f.saved = false; f.warn = 0; });
+  FARMST.forEach(f => { f.alive = true; f.warn = 0; });
+  for (const o of farmObjs) { o.lost = 0; o.g.scale.set(1, 1, 1); o.g.rotation.set(0, 0, 0); o.ms.forEach((m, k) => { m.material = FM[FARM_PARTS[k][1]]; }); }
+  for (let k = 0; k < NT; k++) { trees[k].vis = 0; placeTree(k, false); trunks.setColorAt(k, TRUNK); }
+  TK.mesh.instanceMatrix.needsUpdate = trunks.instanceMatrix.needsUpdate = true;
+  drawFlowers();
+  alive.fill(0); drop.fill(0); grp.fill(0); G.bees = 0; G.bees2 = 0;
+  for (const d of drops) d.on = false; for (const e of embersL) e.on = false;
+  volleys.length = 0; G.marks = [];
+  for (const p of [sparks, splash, deadBees, pollen, smoke, plume, steam, flames, glow, clouds]) p.clear();
+  for (const r of rings) r.m.visible = false;
+  for (const f of floats) { f.on = false; f.el.style.display = 'none'; }
+  bigQ.length = 0; bigCur = null; bigEl.classList.remove('on');
+  while (bolts.length) { const b = bolts.pop(); scene.remove(b.m); b.m.geometry.dispose(); }
+  T.on = false; T.dying = 0; TOR.visible = false;
+  hiveMat.emissive.setHex(0xffb000); hiveMat.color.setHex(0xffffff);
+  hud.title.style.display = 'none';
+}
+function startMap(mi) {
+  loadMap(mi);
+  Object.assign(G, { mode: 'play', time: 0, combo: 0, comboT: 0, hiveHeat: 0, result: '', endT: 0, raining: false, rainT: 0,
+    tut: 0, tutT: 0, firstExt: mi > 0, opened: false, startReal: performance.now(), fireAcc: 0, respawnT: 0, respawn2T: 0, refills: 0, ballT: 0, dives: 0,
+    windA: 1.02 + mi * 1.3, windS: 0.75, windSTo: 0.75, windNext: rand(P.windEvery[0], P.windEvery[1]), windWarned: false, turning: false, hiveWarned: false, cloudAcc: 0,
+    strikeNext: 14, marks: [], catchN: 0, catchT: 0, emberRainNext: 7, frontNext: 10, flashSky: 0, bossDown: false, rainAtBoss: 0 });
+  G.windTo = G.windA; G.wx = Math.cos(G.windA); G.wz = Math.sin(G.windA);
+  TUTL = tutList();
+  Object.assign(SW, { x: HIVE.x + (HIVE.x > 0 ? -3 : 3), z: HIVE.z - 1, vx: 0, vz: 0, y: P.flyY, ball: false, ballK: 0, diveT: 0, diveCd: 0, pulse: 0, sq: 0 });
+  Object.assign(Q, { x: HIVE.x, z: HIVE.z - 2, y: P.flyY, vx: 0, vz: 0, mode: 'patrol', think: 0, cd: 0 });
+  mouse.gx = SW.x; mouse.gz = SW.z; mouse.lock = false;
+  const nb = P.startBees + U.bees;
+  for (let k = 0; k < nb; k++) spawnBee(SW.x + rand(-2, 2), SW.y + rand(-1, 1), SW.z + rand(-2, 2), true, 0);
+  if (U.queen) for (let k = 0; k < P.queenBees; k++) spawnBee(Q.x + rand(-1, 1), Q.y, Q.z + rand(-1, 1), true, 1);
+  for (const f of MAP.fires) igniteR(f.x, f.z, f.r, 0.9);
+  if (MAP.boss) Object.assign(T, { on: true, title: false, x: 5, z: -6, vx: 0, vz: 0, hp: P.boss.hp, wet: 0, hitCd: 1, tx: 1, tz: -3, retarget: 4, ign: 0, emb: 0, dying: 0, flash: 0, wetSaid: false });
+  fireTick(0.01);
+  hud.title.classList.add('off'); hud.end.classList.add('off'); hud.end.style.display = 'none'; hud.up.classList.remove('on');
+  hud.help.classList.toggle('off', mi > 0); setPlayHud(true);
+  hud.rainBox.style.display = MAP.boss ? 'none' : ''; hud.bossBox.style.display = MAP.boss ? 'block' : 'none'; document.getElementById('hud').classList.toggle('boss', !!MAP.boss);
+  hud.farmRow.style.display = FARMS.length ? '' : 'none';
+  hud.mapName.textContent = `${mi + 1} / 4 · ${MAP.name}`;
+  J.trauma = 0; J.slowT = 0; J.hitstop = 0;
+  skyU.uRain.value = 0; lastHud = '';
+  bigText(MAP.boss ? 'LA GRAN TORMENTA SECA' : `${mi + 1} / 4 · ${MAP.short}`, MAP.intro, 1.5, MAP.boss ? 'fire' : '');
+  if (MAP.boss) { SND.thunder(); J.flash(120, '#fff1c1', 0.35); J.shake(0.4); }
+}
+function newGame() {
+  Object.assign(U, { bees: 0, respawn: 1, power: 1, speed: 1, cd: 1, queen: false, wet: 1, hive: 1, dive: 1, boss: 0 });
+  Object.assign(G, { score: 0, ext: 0, maxCombo: 0, lost: 0, flowersSaved: 0, mapsCleared: 0, caught: 0, bossHits: 0, farmsSaved: 0, farmsLost: 0, ups: [], lastBonus: 0 });
+  startMap(0);
+}
+function start() { SFX.init(); audioInit(); newGame(); }
+
+// ===================== Rayos y brasas del cielo =====================
+function strike(x, z, small) {
+  // un rayo seco (la tormenta se acerca) prende el bosque
+  const pts = []; let px = x + rand(-3, 3), pz = z - 6;
+  for (let k = 0; k <= 14; k++) { const t = k / 14; pts.push(new THREE.Vector3(lerp(px, x, t) + (k && k < 14 ? rand(-1.2, 1.2) : 0), lerp(30, 0.2, t), lerp(pz, z, t) + (k && k < 14 ? rand(-0.8, 0.8) : 0))); }
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), 60, small ? 0.07 : 0.09, 5, false);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3.2, 4), transparent: true, opacity: 1, depthWrite: false }));
+  scene.add(m); bolts.push({ m, t: 0.32 }); while (bolts.length > 6) { const b = bolts.shift(); scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }
+  SND.thunder(); J.flash(small ? 60 : 110, '#ffffff', small ? 0.28 : 0.6); J.shake(small ? 0.3 : 0.55, 0, 1); J.stop(small ? 30 : 70);
+  blastLight.position.set(x, 3, z); blastLight.intensity = small ? 100 : 160;
+  igniteR(x, z, small ? 1.0 : 1.25, small ? 0.6 : 0.8);
+  for (let k = 0; k < 30; k++) sparks.spawn(x, 0.5, z, rand(-7, 7), rand(3, 10), rand(-7, 7), rand(0.3, 0.6), 1.3, CS.fireHot);
+  for (let k = 0; k < 12; k++) glow.spawn(x + rand(-0.8, 0.8), rand(0.3, 1.6), z + rand(-0.8, 0.8), rand(-2, 2), rand(1, 3), rand(-2, 2), rand(0.4, 0.7), 1, 3.5, 1, CS.fire);
+  ring(x, z, 0.3, 4, 0.45, CS.fire);
+}
+// elige dónde caerá el próximo rayo: bosque vivo, lejos del enjambre, preferiblemente cerca de la colmena
+function pickStrike() {
+  let best = -1, bs = -1e9;
+  for (let k = 0; k < 40; k++) {
+    const c = (Math.random() * NC) | 0;
+    if (type[c] !== T_TREE || st[c] !== 0) continue;
+    const x = cxOf(c), z = czOf(c), dh = Math.hypot(x - HIVE.x, z - HIVE.z), ds = Math.hypot(x - SW.x, z - SW.z);
+    if (dh < 5 || ds < 4) continue;
+    const sc = -dh * 0.3 + Math.random() * 6 + (W[c] > 0 ? -20 : 0);
+    if (sc > bs) { bs = sc; best = c; }
+  }
+  return best;
+}
+function strikeStep() {
+  if (G.raining || G.time < G.strikeNext) return;
+  const k = clamp(G.time / MAP.rainAt, 0, 1);
+  G.strikeNext = G.time + lerp(P.strikeEvery[0], P.strikeEvery[1], k) * rand(0.85, 1.15);
+  const n = 1 + (G.time > MAP.rainAt * 0.6 ? 1 : 0);
+  for (let e = 0; e < n; e++) { const c = pickStrike(); if (c >= 0) G.marks.push({ kind: 'bolt', x: cxOf(c), z: czOf(c), t0: G.time, at: G.time + 1.3 + e * 0.4 }); }
+  SFX.noise(1.2, 0.18, 120, 'lowpass');
+}
+function marksStep() {
+  for (let k = G.marks.length - 1; k >= 0; k--) {
+    const m = G.marks[k];
+    if (m.kind === 'bolt') { if (G.time >= m.at) { G.marks.splice(k, 1); strike(m.x, m.z, m.small); } }
+    else if (!m.e || !m.e.on || !m.e.sky) G.marks.splice(k, 1);
+  }
+}
+// cañón: lluvia de brasas avisada con anillos en el suelo; el enjambre puede atraparlas al vuelo
+function emberRainStep() {
+  if (!MAP.embers || G.raining || G.time < G.emberRainNext) return;
+  G.emberRainNext = G.time + rand(9, 12);
+  const n = 3 + (G.time > 30 ? 1 : 0);
+  SND.whoosh();
+  for (let k = 0; k < n; k++) {
+    let c = -1;
+    for (let tries = 0; tries < 40; tries++) { const cc = (Math.random() * NC) | 0; if (st[cc] === 0 && isFuel(type[cc]) && Math.hypot(cxOf(cc) - HIVE.x, czOf(cc) - HIVE.z) > 4) { c = cc; break; } }
+    if (c < 0) continue;
+    const x = cxOf(c), z = czOf(c), e = spawnEmberAt(x, 15 + k * 1.8, z, 0, -6, 0, true);
+    if (e) G.marks.push({ kind: 'ember', x, z, e, t0: G.time });
+  }
+}
+// jefe: el frente de rayos cruza el tablero en línea (avisado 1,7 s antes)
+function frontStep() {
+  if (G.time < G.frontNext || G.bossDown) return;
+  G.frontNext = G.time + P.boss.frontEvery * rand(0.9, 1.15);
+  const a = rand(0, TAU), cx = rand(-6, 6), cz = rand(-7, 3), px = -Math.sin(a), pz = Math.cos(a);
+  for (let k = -2; k <= 2; k++) {
+    const x = clamp(cx + px * k * 4.6, -HX + 1, HX - 1), z = clamp(cz + pz * k * 4.6, -HZ + 1, HZ - 1);
+    if (Math.hypot(x - HIVE.x, z - HIVE.z) < 5.5) continue;
+    G.marks.push({ kind: 'bolt', x, z, t0: G.time, at: G.time + 1.7 + (k + 2) * 0.22, small: true });
+  }
+  SND.front(); G.flashSky = 1;
+}
+
+// ===================== Tornado de fuego =====================
+function torStep(h) {
+  if (!T.on) return;
+  T.hitCd -= h; T.wet = Math.max(0, T.wet - h * 0.15); if (T.wet < 0.08) T.wetSaid = false;
+  if (T.dying > 0) { T.dying -= h; if (T.dying <= 0) { T.on = false; T.dying = 0; } return; }
+  if (G.mode !== 'play' || G.result) return;
+  // vaga por el tablero; a veces se acerca a la colmena
+  T.retarget -= h;
+  if (T.retarget <= 0 || Math.hypot(T.tx - T.x, T.tz - T.z) < 1) {
+    T.retarget = rand(5, 8);
+    if (Math.random() < 0.3) { const a = rand(-0.6, 0.6) - Math.PI / 2 + (HIVE.x < 0 ? 0.7 : -0.7); T.tx = HIVE.x + Math.cos(a) * 7; T.tz = HIVE.z + Math.sin(a) * 7; }
+    else { T.tx = rand(-12, 12); T.tz = rand(-10, 6); }
+    T.tx = clamp(T.tx, -HX + 2, HX - 2); T.tz = clamp(T.tz, -HZ + 2, HZ - 2);
+  }
+  const sp = lerp(P.boss.speed, P.boss.wetSpeed, T.wet), dx = T.tx - T.x, dz = T.tz - T.z, dl = Math.hypot(dx, dz) || 1;
+  T.vx = damp(T.vx, dx / dl * sp, 2, h); T.vz = damp(T.vz, dz / dl * sp, 2, h);
+  T.x = clamp(T.x + T.vx * h, -HX + 1.5, HX - 1.5); T.z = clamp(T.z + T.vz * h, -HZ + 1.5, HZ - 1.5);
+  // rastro de fuego y brasas (mojado no prende)
+  T.ign += h; if (T.ign > P.boss.igniteEvery) { T.ign = 0; if (T.wet < 0.35) { const c = cellAt(T.x + rand(-0.9, 0.9), T.z + rand(-0.9, 0.9)); if (c >= 0 && W[c] <= 0) ignite(c, 0.55); } }
+  T.emb += h; if (T.emb > P.boss.emberEvery) { T.emb = 0; if (T.wet < 0.5) for (let k = 0; k < 2; k++) { const a = rand(0, TAU), s2 = rand(2.5, 4.5); spawnEmberAt(T.x, 6, T.z, Math.cos(a) * s2, rand(2, 4), Math.sin(a) * s2, false); } }
+  // calienta la colmena si se acerca
+  const dh = Math.hypot(T.x - HIVE.x, T.z - HIVE.z);
+  if (dh < 5.5) G.hiveHeat += P.boss.hiveHeat * (1 - dh / 5.5) * U.hive * h * (1 - T.wet * 0.7);
+  // choque del picado
+  const ds = Math.hypot(SW.x - T.x, SW.z - T.z);
+  if (SW.diveT > 0 && ds < P.boss.hitR && T.hitCd <= 0) torHit(ds);
+}
+function torHit(ds) {
+  T.hitCd = 0.45;
+  const nx = (SW.x - T.x) / (ds || 1), nz = (SW.z - T.z) / (ds || 1);
+  SW.diveT = 0; SW.vx = nx * 14; SW.vz = nz * 14;   // rebote del enjambre
+  if (SW.ballK < 0.55) {
+    // sin bola: el fuego quema las abejas sueltas
+    let n = 0; for (let i = 0; i < NB && n < 8; i++) if (alive[i] && !grp[i] && Math.random() < 0.2) { killBee(i); n++; }
+    J.shake(0.3, -nx, -nz); J.stop(45); SND.bossNo();
+    floatText('¡EN BOLA! (mantén clic der.)', T.x, 6, T.z, '#ff5a1f', 2.2, 1.3, 'torhint');
+    return;
+  }
+  const dmg = (T.wet > 0.3 ? 2 : 1) + U.boss;
+  T.hp = Math.max(0, T.hp - dmg); G.bossHits++;
+  T.vx = -nx * 8; T.vz = -nz * 8; T.flash = 1;
+  const pts = 600 * dmg; G.score += pts;
+  J.stop(dmg > 1 ? 140 : 100); J.shake(dmg > 1 ? 0.75 : 0.55, -nx, -nz); J.flash(90, '#fff1c1', dmg > 1 ? 0.45 : 0.3); J.slow(dmg > 1 ? 320 : 160, 0.35);
+  SND.bossHit(T.hp);
+  ring(T.x, T.z, 0.5, 7, 0.5, CS.light); blastLight.position.set(T.x, 3, T.z); blastLight.intensity = 140;
+  for (let k = 0; k < 40; k++) sparks.spawn(T.x, rand(1, 9), T.z, rand(-9, 9), rand(-2, 6), rand(-9, 9), rand(0.4, 0.8), 1.4, CS.fireHot);
+  for (let k = 0; k < 14 * dmg; k++) steam.spawn(T.x + rand(-1, 1), rand(1, 8), T.z + rand(-1, 1), rand(-4, 4), rand(1, 5), rand(-4, 4), rand(0.8, 1.4), 1, 3.5, 0.8, CS.steam, 1.2);
+  floatText(dmg > 1 ? `¡GOLPE x${dmg}! +${pts}` : `¡GOLPE! +${pts}`, T.x, 7, T.z, '#fff1c1', dmg > 1 ? 3 : 2.4, 1.1, 'torhit');
+  if (T.hp <= 0) torDie();
+}
+function torDie() {
+  T.dying = 1.6; G.bossDown = true; G.rainAtBoss = G.time + 1.1; G.score += 5000;
+  J.slow(1100, 0.22); J.flash(220, '#fff1c1', 0.7); J.shake(1, 0, 1); J.stop(160); SND.bossDie();
+  for (let k = 0; k < 70; k++) steam.spawn(T.x + rand(-2, 2), rand(0.5, 10), T.z + rand(-2, 2), rand(-6, 6), rand(2, 9), rand(-6, 6), rand(1.2, 2.4), 1.5, 6, 0.9, CS.steam, 1);
+  for (let k = 0; k < 40; k++) glow.spawn(T.x + rand(-2, 2), rand(1, 10), T.z + rand(-2, 2), rand(-4, 4), rand(1, 5), rand(-4, 4), rand(0.5, 1), 1.5, 4, 1, CS.honey);
+  ring(T.x, T.z, 0.5, 12, 0.9, CS.light); ring(T.x, T.z, 0.3, 8, 0.6, CS.honey);
+  bigText('¡TORNADO DESHECHO!', 'LA TORMENTA ROMPE EN LLUVIA', 1.5, 'cool');
+}
+
+// ===================== Final de mapa y de partida =====================
+function lose(why) {
+  if (G.result) return;
+  G.result = why; G.endT = 2.4;
+  J.slow(700, 0.25); J.flash(160, '#ff5a1f', 0.5); J.shake(0.8); J.stop(120); SND.lose();
+  if (why === 'hive') {
+    for (let k = 0; k < 40; k++) glow.spawn(HV.mouth.x + rand(-1.5, 1.5), rand(1.5, 6), HV.mouth.z - 1 + rand(-1.5, 1.5), rand(-2, 2), rand(2, 5), rand(-2, 2), rand(0.6, 1.2), 1.5, 4, 1, CS.fire);
+    igniteR(HIVE.x, HIVE.z, 3.5, 1);
+    hiveMat.emissive.setHex(0xff3a10); hiveMat.color.setHex(0x3a1a0a);
+    bigText('¡LA COLMENA ARDE!', '', 1.5, 'fire');
+  } else bigText('¡SIN ABEJAS!', '', 1.5, 'fire');
+}
+function rainStart() {
+  G.raining = true; G.rainT = 0;
+  SND.rain(); SND.thunder(); J.flash(140, '#dfe8ff', 0.45); J.slow(600, 0.35); J.shake(0.4);
+  if (!MAP.boss) { bigQ.length = 0; bigText('¡LLEGA LA LLUVIA!', 'AGUANTASTE EL FUEGO', 1.5, 'cool'); }
+}
+function evaluateRain() {
+  if (G.result) return;
+  if (MAP.boss) {
+    G.result = 'win'; G.endT = 2.6; SND.win(); J.flash(140, '#fff1c1', 0.4);
+    for (let k = 0; k < 80; k++) pollen.spawn(HV.mouth.x + rand(-3, 3), rand(1, 5), HV.mouth.z + rand(-3, 3), rand(-2, 2), rand(1, 4), rand(-2, 2), rand(1, 2), 1.4, Math.random() < 0.5 ? CS.pollen : CS.honeyL);
+    return;
+  }
+  if (Math.round(G.forest * 100) >= Math.round(P.winForest * 100)) {
+    G.result = 'clear'; G.endT = 2.3; SND.clear(); J.flash(140, '#fff1c1', 0.4);
+    for (let k = 0; k < 80; k++) pollen.spawn(HV.mouth.x + rand(-3, 3), rand(1, 5), HV.mouth.z + rand(-3, 3), rand(-2, 2), rand(1, 4), rand(-2, 2), rand(1, 2), 1.4, Math.random() < 0.5 ? CS.pollen : CS.honeyL);
+    const fp = Math.round(G.forest * 100), fa = FARMST.reduce((a, f) => a + (f.alive ? 1 : 0), 0);
+    G.farmsSaved += fa; G.mapsCleared++;
+    const bonus = fp * 40 + fa * P.farmPts + G.bees * 5; G.score += bonus; G.lastBonus = bonus;
+    bigText(`¡${MAP.short} A SALVO!`, `BONUS +${bonus.toLocaleString('es')}`, 1.5, 'cool');
+  } else { G.result = 'forest'; G.endT = 2.2; SND.lose(); }
+}
+function showEnd() {
+  if (G.mode === 'end') return;
+  G.mode = 'end';
+  const win = G.result === 'win';
+  const fp = Math.round(G.forest * 100);
+  if (win) { G.score += G.bees * 10 + 3000; G.mapsCleared++; }
+  const where = MAP.name.toLowerCase();
+  hud.endT.textContent = win ? '¡LA TORMENTA SE RINDIÓ!' : G.result === 'hive' ? 'LA COLMENA ARDIÓ' : G.result === 'bees' ? 'SIN ABEJAS' : 'EL BOSQUE SE PERDIÓ';
+  hud.endW.textContent = win ? 'Tres bosques a salvo y el tornado de fuego deshecho en lluvia.'
+    : G.result === 'hive' ? `El fuego llegó al roble en ${where}.` : G.result === 'bees' ? 'El humo acabó con el enjambre: crúzalo en bola (clic der.).'
+    : `Solo queda un ${fp} % de ${MAP.short.toLowerCase()} (necesitas ${Math.round(P.winForest * 100)} %).`;
+  hud.end.classList.toggle('lose', !win);
+  hud.endS.textContent = G.score.toLocaleString('es') + ' pts';
+  const names = G.ups.map(id => UPS.find(u => u.id === id).n).join(', ') || 'ninguna';
+  hud.endSt.innerHTML = `Mapas superados <b>${G.mapsCleared}/4</b> · Fuegos apagados <b>${G.ext}</b> · Combo máx. <b>x${G.maxCombo}</b><br>Brasas atrapadas <b>${G.caught}</b> · Golpes al tornado <b>${G.bossHits}</b> · Granjas salvadas <b>${G.farmsSaved}</b><br>Mejoras: <b>${names}</b>`;
+  hud.end.style.display = ''; requestAnimationFrame(() => hud.end.classList.remove('off'));
+  bigQ.length = 0; bigCur = null; bigEl.classList.remove('on'); hud.help.classList.add('off'); hud.tut.classList.remove('on');
+}
+function setupTitle() {
+  loadMap(0); G.mode = 'title'; G.time = 0; G.titleT = 0; TUTL = TUT0;
+  for (let k = 0; k < 220; k++) spawnBee(HIVE.x - 5 + rand(-3, 3), 3.5, HIVE.z - 3 + rand(-3, 3), true, 0);
+  igniteR(3, -10.2, 2.6, 1); igniteR(-13.5, -8.5, 2.3, 1); igniteR(-1, -11, 1.6, 1); igniteR(-6, -4, 1.4, 1);
+  for (let c = 0; c < NC; c++) { if (st[c] === 1) I[c] = 1; if (Math.hypot(cxOf(c) - 3, czOf(c) + 10.2) < 4.2 && st[c] === 0 && fuelMax[c] > 0) chr[c] = 0.8; }
+  fireTick(0.01);
+  // el jefe asoma al fondo de la pantalla de título
+  Object.assign(T, { on: true, title: true, x: -6, z: -9, hp: P.boss.hp, wet: 0, dying: 0, flash: 0 });
+  setPlayHud(false); hud.up.classList.remove('on');
+  hud.title.style.display = ''; hud.title.classList.remove('off');
+}
+
+// ===================== Paso fijo =====================
+function step(h) {
+  if (G.mode === 'up') return;   // mundo congelado mientras eliges mejora
+  G.time += h;
+  const play = G.mode === 'play' && !G.result;
+  if (play) {
+    if (!G.opened && G.time > 1.4) { G.opened = true; strike(MAP.strike.x, MAP.strike.z); }
+    if (MAP.boss) frontStep(); else strikeStep();
+    emberRainStep();
+    tutStep(h);
+    if (SW.ball) G.ballT += h;
+    if (G.comboT > 0) { G.comboT -= h; if (G.comboT <= 0) G.combo = 0; }
+    if (!MAP.boss && !G.raining && G.time >= MAP.rainAt) rainStart();
+  }
+  if (MAP.boss && G.bossDown && !G.raining && G.time >= G.rainAtBoss && G.mode === 'play') rainStart();
+  marksStep();
+  torStep(h);
+  windStep(h);
+  swarmStep(h);
+  queenStep(h);
+  dropStep(h);
+  emberStep(h);
+  G.fireAcc += h;
+  if (G.fireAcc >= P.fireTick) { fireTick(G.fireAcc); G.fireAcc = 0; }
+  if (G.raining) { G.rainT += h; if (((G.rainT > 3.6 && G.burning === 0) || G.rainT > 7) && !G.result) evaluateRain(); }
+  if (G.result && G.mode === 'play') { G.endT -= h; if (G.endT <= 0) { if (G.result === 'clear') showUpgrade(); else showEnd(); } }
+}
+
+// ===================== Entrada =====================
+const ray = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const blocked = e => window.labPaused || isUi(e);
+function updateMouse(e) { mouse.lock = false; mouse.x = e.clientX; mouse.y = e.clientY; mouse.nx = (e.clientX / innerWidth) * 2 - 1; mouse.ny = -(e.clientY / innerHeight) * 2 + 1; mouse.has = true; projectMouse(); }
+function projectMouse() {
+  ray.setFromCamera(V1.set(mouse.nx, mouse.ny, 0.5), camera);
+  if (ray.ray.intersectPlane(groundPlane, V2)) { mouse.gx = clamp(V2.x, -HX + 0.5, HX - 0.5); mouse.gz = clamp(V2.z, -HZ + 0.5, HZ - 0.5); }
+}
+window.addEventListener('pointermove', e => { if (window.labPaused) return; updateMouse(e); });
+window.addEventListener('pointerdown', e => {
+  if (blocked(e)) return;
+  if (G.mode === 'up') return;
+  updateMouse(e);
+  if (G.mode === 'title') { if (e.button === 0) start(); return; }
+  if (G.mode !== 'play' || G.result) return;
+  if (e.button === 0) releaseWater(0);
+  if (e.button === 2) { SW.ball = true; SND.ball(); }
+});
+window.addEventListener('pointerup', e => { if (e.button === 2) SW.ball = false; });
+window.addEventListener('contextmenu', e => { if (!isUi(e)) e.preventDefault(); });
+window.addEventListener('keydown', e => {
+  if (blocked(e)) return;
+  if (e.code === 'Space') { e.preventDefault(); if (e.repeat) return; if (G.mode === 'title') { start(); return; } if (G.mode === 'play' && !G.result) dive(); return; }
+  if (e.code === 'KeyR') { start(); return; }
+  if (G.mode === 'up') { const k = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code), k2 = ['Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code); if (k >= 0 || k2 >= 0) chooseUp(Math.max(k, k2)); }
+});
+window.addEventListener('blur', () => { SW.ball = false; });
+
+// ===================== Dibujo =====================
+const camPos = new THREE.Vector3(0, P.cam.h, P.cam.d), camLook = new THREE.Vector3(0, 1.2, -2);
+const H120 = 1 / 120; let acc = 0;
+function update(dt) {
+  acc += dt; let n = 0;
+  while (acc >= H120 && n < 14) { step(H120); acc -= H120; n++; }
+  if (n >= 14) acc = 0;
+  if (G.mode === 'title') G.titleT += dt;
+}
+let fxAcc = 0;
+const FIRE_HOT2 = col(0xffd080, 2.4);
+function render(dt, raw) {
+  const pdt = raw * (J.slowT > 0 ? J.slowScale : 1) * (J.hitstop > 0 ? 0.15 : 1);
+  const t = J.time; uTime.value = t;
+  const frozen = G.mode === 'up';
+  // fuego: llamas, humo y luces
+  fxAcc += frozen ? 0 : pdt;
+  const fl = burningList;
+  if (fxAcc > 1 / 60) {
+    const k = fxAcc; fxAcc = 0;
+    for (const c of fl) {
+      const x = cxOf(c), z = czOf(c), tree = type[c] === T_TREE, it = I[c];
+      if (Math.random() < it * k * (tree ? 9 : 6)) flames.spawn(x + rand(-0.45, 0.45), rand(0, tree ? 1.2 : 0.2), z + rand(-0.45, 0.45), G.wx * 0.6, rand(1.5, 3) + (tree ? 0.8 : 0), G.wz * 0.6, rand(0.35, 0.7), (tree ? 1.3 : 0.8) * (0.6 + it * 0.6), 0.25, 0.9, Math.random() < 0.35 ? CS.fireHot : CS.fire, 0.6);
+      if (Math.random() < it * k * 2.2) smoke.spawn(x + rand(-0.4, 0.4), tree ? 2.4 : 0.8, z + rand(-0.4, 0.4), G.wx * G.windS * 2.2 + rand(-0.3, 0.3), rand(1.1, 1.9), G.wz * G.windS * 2.2 + rand(-0.3, 0.3), rand(3, 4.2), 1, rand(3.5, 5.5), 0.42, Math.random() < 0.5 ? CS.smoke : CS.smokeD, 0.25);
+      if (Math.random() < it * k * 1.2) sparks.spawn(x, rand(0.5, 2), z, G.wx * 2 + rand(-1, 1), rand(2, 5), G.wz * 2 + rand(-1, 1), rand(0.4, 0.9), 0.9, CS.ember, 1.5);
+    }
+    // columnas de humo altas que se ven contra el cielo
+    if (fl.length && Math.random() < Math.min(1, fl.length / 25) * k * 6) {
+      const c = fl[(Math.random() * fl.length) | 0];
+      plume.spawn(cxOf(c), 3.5, czOf(c), G.wx * G.windS * 2.6, rand(2.2, 3.4), G.wz * G.windS * 2.6, rand(6, 8), 3, rand(10, 15), 0.3, Math.random() < 0.6 ? CS.smokeD : CS.smoke, 0.05);
+    }
+    if (G.raining) for (let i = 0; i < 3; i++) splash.spawn(SW.x + rand(-14, 14), 0.1, rand(-12, 12), 0, rand(1, 2), 0, 0.25, 0.6, CS.rain);
+    // tornado: llamas en espiral, humo arriba y polvo de brasas en la base
+    if (T.on && !T.dying) {
+      for (let s = 0; s < 3; s++) {
+        const a = rand(0, TAU), y = rand(0.2, 9.5), r = lerp(0.5, 2.1, y / 11), tw = TWIST(y, t);
+        flames.spawn(T.x + tw[0] + Math.cos(a) * r, y, T.z + tw[1] + Math.sin(a) * r, -Math.sin(a) * 5, rand(2, 4), Math.cos(a) * 5, rand(0.3, 0.55), 0.9 + y * 0.09, 0.3, 0.55 * (1 - T.wet * 0.6), Math.random() < 0.2 ? CS.fireHot : CS.fire, 0.5);
+      }
+      if (Math.random() < 0.4) plume.spawn(T.x + TWIST(10.5, t)[0], 10.5, T.z, rand(-1, 1), rand(1.5, 2.5), rand(-1, 1), rand(4, 6), 3, 10, 0.35, T.wet > 0.3 ? CS.smokeL : CS.smokeD, 0.1);
+      const a = rand(0, TAU); sparks.spawn(T.x + Math.cos(a) * 1.3, 0.2, T.z + Math.sin(a) * 1.3, -Math.sin(a) * 6 + Math.cos(a) * 3, rand(0.5, 2), Math.cos(a) * 6 + Math.sin(a) * 3, rand(0.3, 0.6), 1, CS.ember, -2);
+      if (T.wet > 0.2 && Math.random() < T.wet) steam.spawn(T.x + rand(-1.5, 1.5), rand(1, 8), T.z + rand(-1.5, 1.5), rand(-1, 1), rand(2, 4), rand(-1, 1), rand(0.6, 1), 0.8, 2.6, 0.6, CS.steam, 1.2);
+    }
+  }
+  // luces de fuego en los tres focos más fuertes
+  let li = 0;
+  if (fl.length) {
+    const picks = [];
+    for (let tries = 0; tries < 60 && picks.length < 3; tries++) {
+      const c = fl[(Math.random() * fl.length) | 0];
+      if (picks.every(p => Math.hypot(cxOf(p) - cxOf(c), czOf(p) - czOf(c)) > 6)) picks.push(c);
+    }
+    for (const c of picks) { const L = fireLights[li++]; L.position.set(cxOf(c), 2.2, czOf(c)); L.intensity = damp(L.intensity, 40 + Math.sin(t * 17 + li) * 10, 6, raw); }
+  }
+  for (; li < 3; li++) fireLights[li].intensity = damp(fireLights[li].intensity, 0, 4, raw);
+  blastLight.intensity = damp(blastLight.intensity, 0, 9, raw);
+  for (let k = bolts.length - 1; k >= 0; k--) { const b = bolts[k]; b.t -= raw; b.m.material.opacity = Math.max(0, b.t / 0.32) * (Math.sin(t * 90 + k) > -0.3 ? 1 : 0.2); if (b.t <= 0) { scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); bolts.splice(k, 1); } }
+  // abejas
+  let n = 0, nc = 0;
+  const flap = t * 60;
+  for (let i = 0; i < NB; i++) {
+    if (!alive[i]) continue;
+    const vx = bvx[i], vy = bvy[i], vz = bvz[i], v = Math.hypot(vx, vz);
+    dummy.position.set(bx[i], by[i] + Math.sin(t * 9 + bph[i]) * 0.04, bz[i]);
+    dummy.rotation.set(-clamp(vy * 0.08, -0.6, 0.6), Math.atan2(vx, vz), clamp(v * 0.01, 0, 0.3) * Math.sin(bph[i]));
+    const s = grp[i] ? 1 : 1 + SW.sq, si = 1 / Math.sqrt(Math.max(0.5, s));
+    dummy.scale.set(si, si, s); dummy.updateMatrix();
+    beeMesh.setMatrixAt(n, dummy.matrix);
+    dummy.scale.set(Math.abs(Math.cos(flap + bph[i] * 3)) * 1.1 + 0.15, 1, 1); dummy.updateMatrix(); wingMesh.setMatrixAt(n, dummy.matrix);
+    n++;
+    if (drop[i]) { dummy.position.y -= 0.13; dummy.scale.setScalar(Math.sqrt(U.power)); dummy.updateMatrix(); carryMesh.setMatrixAt(nc++, dummy.matrix); }
+  }
+  beeMesh.count = wingMesh.count = n; carryMesh.count = nc;
+  beeMesh.instanceMatrix.needsUpdate = wingMesh.instanceMatrix.needsUpdate = carryMesh.instanceMatrix.needsUpdate = true;
+  SW.sq = damp(SW.sq, 0, 8, raw);
+  // gotas cayendo (lluvia dorada) y brasas
+  let nd = 0; const ds = 1.1 * Math.sqrt(U.power);
+  for (const d of drops) { if (!d.on) continue; dummy.position.set(d.x, d.y, d.z); dummy.rotation.set(0, 0, 0); dummy.lookAt(d.x + d.vx, d.y + d.vy, d.z + d.vz); dummy.scale.setScalar(ds); dummy.updateMatrix(); dropMesh.setMatrixAt(nd, dummy.matrix); dropMesh.setColorAt(nd, CS.light); nd++; }
+  dropMesh.count = nd; dropMesh.instanceMatrix.needsUpdate = true; if (dropMesh.instanceColor) dropMesh.instanceColor.needsUpdate = true;
+  let ne = 0;
+  for (const e of embersL) { if (!e.on) continue; dummy.position.set(e.x, e.y, e.z); dummy.rotation.set(t * 7 + e.x, t * 5, 0); dummy.scale.setScalar((e.sky ? 2.3 : 1) * (1 + 0.3 * Math.sin(t * 30 + e.z))); dummy.updateMatrix(); emberMesh.setMatrixAt(ne, dummy.matrix); emberMesh.setColorAt(ne, CS.ember); ne++;
+    if (!frozen && Math.random() < (e.sky ? 0.9 : 0.3)) sparks.spawn(e.x, e.y, e.z, 0, e.sky ? 2 : 0, 0, e.sky ? 0.4 : 0.25, e.sky ? 1.4 : 0.7, CS.ember, 0); }
+  emberMesh.count = ne; emberMesh.instanceMatrix.needsUpdate = true; if (emberMesh.instanceColor) emberMesh.instanceColor.needsUpdate = true;
+  // marcas del enjambre: sombra, halo dorado, anillo de caída, cursor
+  const R = lerp(P.looseR, P.ballR, SW.ballK);
+  const playing = G.mode === 'play' && !G.result;
+  swarmShadow.visible = !frozen; swarmShadow.position.set(SW.x, 0.09, SW.z); swarmShadow.scale.setScalar(R * 0.95); swarmShadow.material.opacity = 0.18 + SW.ballK * 0.15;
+  groundHalo.visible = !frozen; groundHalo.position.set(SW.x, 0.1, SW.z); groundHalo.scale.setScalar(R * 2.3 * (1 + SW.pulse * 0.4) * (1 + 0.05 * Math.sin(t * 5)));
+  const ax = SW.x + SW.vx * P.dropLead, az = SW.z + SW.vz * P.dropLead;
+  aimRing.visible = playing; aimRing.position.set(ax, 0.11, az); aimRing.scale.setScalar(R * 0.85 * (1 + SW.pulse * 0.3));
+  aimRing.material.opacity = G.water > 0 ? 0.75 + 0.25 * Math.sin(t * 8) : 0.25;
+  aimDots.visible = playing && G.water > 0;
+  for (let k = 0; k < 8; k++) { const f = ((t * 1.4 + k / 8) % 1); dummy.position.set(lerp(SW.x, ax, f), lerp(SW.y - 0.4, 0.1, f), lerp(SW.z, az, f)); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); aimDots.setMatrixAt(k, dummy.matrix); }
+  aimDots.instanceMatrix.needsUpdate = true; aimDots.material.color.copy(CS.water).multiplyScalar(0.7);
+  cursorG.visible = playing && mouse.has; cursorG.position.set(mouse.gx, 0.13, mouse.gz); curTicks.rotation.z = t * 1.6;
+  cursorG.scale.setScalar(1 + 0.06 * Math.sin(t * 6) + (SW.diveCd > 0 ? 0 : 0.08));
+  shield.visible = !frozen; shield.position.set(SW.x, SW.y, SW.z); shield.scale.setScalar(P.ballR * 1.8 + 0.2); shield.material.opacity = SW.ballK * (0.2 + 0.06 * Math.sin(t * 12));
+  swarmGlow.clear();
+  if (!frozen) {
+    swarmGlow.spawn(SW.x, SW.y, SW.z, 0, 0, 0, 1, R * 4.2, R * 4.2, 0.62 + SW.ballK * 0.2, CS.honey); swarmGlow.ps[0].life = 0.5;
+    swarmGlow.spawn(SW.x, SW.y, SW.z, 0, 0, 0, 1, R * 1.9, R * 1.9, 0.55, CS.honeyL); swarmGlow.ps[1].life = 0.5;
+  }
+  swarmGlow.update(0);
+  swarmLight.position.set(SW.x, SW.y + 0.6, SW.z); swarmLight.intensity = frozen ? 0 : MAP.swarmL[0] - 2 + G.bees / 40 + SW.ballK * 4;
+  // reina
+  queenG.visible = U.queen && G.mode === 'play' && G.bees2 > 0;
+  if (queenG.visible) { queenG.position.set(Q.x, Q.y + 0.4 + Math.sin(t * 4) * 0.1, Q.z); queenG.rotation.y = Math.atan2(Q.vx, Q.vz); qWings.scale.x = 2.6 * (Math.abs(Math.cos(t * 50)) * 0.9 + 0.2); }
+  // marcadores
+  const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+  const showStrike = G.mode === 'play' && MI === 0 && G.tut <= 1 && !G.firstExt && G.opened;
+  strikeMark.visible = showStrike; strikeMark.position.set(MAP.strike.x, 0.13, MAP.strike.z); strikeMark.scale.setScalar(2 + pulse * 0.6); strikeMark.material.opacity = 0.9;
+  let mk = 0;
+  for (const m of G.marks) {
+    if (mk >= markPool.length) break;
+    const r = markPool[mk++]; r.visible = true; r.position.set(m.x, 0.15, m.z);
+    if (m.kind === 'bolt') { const k = clamp((G.time - m.t0) / Math.max(0.01, m.at - m.t0), 0, 1); r.scale.setScalar(3 - k * 2.2); r.material.color.copy(CS.light); r.material.opacity = (0.4 + 0.6 * k) * (Math.sin(t * 30) > 0 ? 1 : 0.4); }
+    else { const k = clamp(1 - m.e.y / 16, 0, 1); r.scale.setScalar(2.2 - k * 1.3); r.material.color.copy(CS.fire); r.material.opacity = (0.45 + 0.55 * k) * (Math.sin(t * 22) > 0 ? 1 : 0.5); }
+  }
+  for (; mk < markPool.length; mk++) markPool[mk].visible = false;
+  hiveMark.position.set(HIVE.x, 0.13, HIVE.z + 1); hiveMark.scale.setScalar(4 + pulse); hiveMark.material.opacity = G.mode === 'play' ? clamp((G.hiveHeat - 0.25) * 2, 0, 0.9) : 0; hiveMark.visible = hiveMark.material.opacity > 0.01;
+  hiveMat.emissive.setHex(G.result === 'hive' ? 0xff3a10 : 0xffb000); hiveMat.emissiveIntensity = 0.32 + G.hiveHeat * 1.2 * pulse;
+  if (G.result !== 'hive') hiveMat.color.setRGB(1, 1 - G.hiveHeat * 0.5, 1 - G.hiveHeat * 0.7);
+  HV.hive.rotation.z = Math.sin(t * 1.3) * 0.03; HV.hive.scale.y = 1 + Math.sin(t * 3) * 0.015;
+  flowerMarks.forEach((m, k) => { const on = G.mode === 'play' && k < FLOWERS.length && FSTATE[k].warn; m.visible = !!on; if (on) { m.position.set(FLOWERS[k].x, 0.14, FLOWERS[k].z); m.scale.setScalar(2 + pulse * 0.4); m.material.opacity = 0.6 + pulse * 0.3; } });
+  farmMarks.forEach((m, k) => { const on = G.mode === 'play' && k < FARMS.length && FARMST[k].warn; m.visible = !!on; if (on) { m.position.set(FARMS[k].x, 0.14, FARMS[k].z); m.scale.setScalar(2.8 + pulse * 0.5); m.material.opacity = 0.55 + pulse * 0.4; } });
+  for (const o of farmObjs) if (o.lost > 0 && o.lost < 1) { o.lost = Math.min(1, o.lost + raw * 1.4); o.g.scale.y = 1 - o.lost * 0.45; o.g.rotation.z = o.lost * 0.1; }
+  if (G.mode === 'play' && Math.random() < 0.08) FSTATE.forEach((f, k) => { if (f.saved && f.alive) pollen.spawn(FLOWERS[k].x + rand(-1.3, 1.3), 0.4, FLOWERS[k].z + rand(-1.3, 1.3), 0, 0.8, 0, 1.2, 0.8, CS.pollen); });
+  // el roble se vuelve translúcido si el enjambre pasa por detrás
+  const behind = G.mode === 'play' && Math.abs(SW.x - HIVE.x) < 4.5 && SW.z < HIVE.z + 0.5 && SW.z > HIVE.z - 9;
+  oakLeafMat.opacity = damp(oakLeafMat.opacity, behind ? 0.3 : 1, 6, raw); oakLeafMat.depthWrite = oakLeafMat.opacity > 0.95;
+  // anillos
+  for (const r of rings) { if (!r.m.visible) continue; r.t += raw; const k = r.t / r.max; if (k >= 1) { r.m.visible = false; continue; } r.m.scale.setScalar(lerp(r.r0, r.r1, 1 - (1 - k) * (1 - k))); r.m.material.opacity = (1 - k) * 0.9; }
+  // tornado
+  TOR.visible = T.on;
+  if (T.on) {
+    const dk = T.dying > 0 ? clamp(T.dying / 1.6, 0, 1) : 1;
+    T.flash = damp(T.flash, 0, 7, raw);
+    TOR.position.set(T.x, 0, T.z);
+    const sc = dk * (1 - T.wet * 0.12) * (1 + T.flash * 0.15) * (1 + 0.03 * Math.sin(t * 7));
+    TOR.scale.set(sc, lerp(0.25, 1, dk), sc);
+    torCore.rotation.y = t * 3.2; torCore2.rotation.y = -t * 4.6; torSmoke.rotation.y = t * 1.3;
+    torU.uWet.value = T.wet; torU.uHit.value = T.flash * 0.8;
+    for (let k = 0; k < torRings.length; k++) {
+      const m = torRings[k]; m.visible = k < T.hp;
+      const tw = TWIST(m.position.y, t); m.position.x = tw[0]; m.position.z = tw[1];
+      m.rotation.y = Math.sin(t * 2.4 + k) * 0.2; m.scale.setScalar(1 + 0.08 * Math.sin(t * 9 + k * 1.3));
+    }
+    torRingMat.emissive.setRGB(1, lerp(0.35, 0.95, T.flash), lerp(0.12, 0.9, Math.max(T.flash, T.wet * 0.8)));
+    const ty = 8.4, tw = TWIST(ty, t);
+    torEyes.position.set(tw[0], ty, tw[1]); torEyes.rotation.y = Math.atan2(camera.position.x - T.x, camera.position.z - T.z);
+    for (const e of eyes) e.scale.y = T.flash > 0.3 ? 0.18 : 0.55 + 0.1 * Math.sin(t * 3);
+    eyeMat.color.copy(T.wet > 0.3 ? CS.water : CS.white);
+    torLight.intensity = (55 + 20 * Math.sin(t * 13)) * dk * (1 - T.wet * 0.5);
+  }
+  // nubes de tormenta, relámpagos y lluvia
+  const storm = (G.mode === 'title' || frozen) ? 0 : MAP.boss ? 0.8 : clamp((G.time - (MAP.rainAt - P.cloudLead)) / P.cloudLead, 0, 1);
+  if ((G.mode === 'play' || G.mode === 'end') && storm > 0) {
+    G.cloudAcc = (G.cloudAcc || 0) + pdt;
+    if (G.cloudAcc > 0.9 - storm * 0.5) { G.cloudAcc = 0; clouds.spawn(rand(-45, 45), rand(15, 22), -70, 0, 0, rand(2.5, 4), 40, rand(12, 18), rand(20, 28), 0.55 + storm * 0.3, Math.random() < 0.5 ? CS.smokeD : CS.smoke, 0); }
+  }
+  if (MAP.boss && G.mode === 'play' && !G.raining && Math.random() < raw * 0.35) { G.flashSky = 1; SND.thunderFar(); }
+  G.flashSky = Math.max(0, G.flashSky - raw * 2.5);
+  skyU.uFlash.value = G.flashSky * (Math.sin(t * 55) > -0.2 ? 1 : 0.25);
+  const rainK = G.raining ? clamp(G.rainT / 1.5, 0, 1) : 0;
+  skyU.uRain.value = Math.max(storm * 0.45, rainK * 0.85);
+  skyU.uSmoke.value = clamp(G.burning / 60, 0, 1);
+  scene.fog.color.copy(FOG_DAY).lerp(FOG_RAIN, skyU.uRain.value);
+  sun.intensity = MAP.sunI * (1 - skyU.uRain.value * 0.6) + G.flashSky * 1.5; hemi.intensity = MAP.hemiI * (1 - skyU.uRain.value * 0.3);
+  if (rainK > 0) {
+    rainMesh.count = Math.floor(RAINN * rainK);
+    for (let i = 0; i < rainMesh.count; i++) { const p = rainP[i]; p.y -= raw * 28; p.x += raw * 2; if (p.y < 0) { p.y = 24; p.x = rand(-24, 24); p.z = rand(-20, 18); } dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, 0, 0.07); dummy.scale.setScalar(1); dummy.updateMatrix(); rainMesh.setMatrixAt(i, dummy.matrix); }
+    rainMesh.instanceMatrix.needsUpdate = true;
+  } else rainMesh.count = 0;
+  // partículas (siguen durante el hit stop, más lentas)
+  const ppd = frozen ? raw * 0.5 : pdt;
+  sparks.update(ppd); splash.update(ppd); deadBees.update(ppd); pollen.update(ppd);
+  smoke.update(ppd); plume.update(ppd); steam.update(ppd); flames.update(ppd); glow.update(ppd); clouds.update(ppd);
+  // cámara 3/4 que acompaña al enjambre (amortiguada) y enseña el cielo del mapa
+  if (G.mode === 'title') {
+    const a = Math.sin(G.titleT * 0.12) * 0.22;
+    camPos.set(Math.sin(a) * 30 + 2, 20, Math.cos(a) * 30 - 2); camLook.set(2, 1.5, -4);
+  } else if (frozen) {
+    const a = J.time * 0.06;
+    camPos.x = damp(camPos.x, Math.sin(a) * 27, 1.5, raw); camPos.y = damp(camPos.y, 15, 1.5, raw); camPos.z = damp(camPos.z, Math.cos(a) * 27 + 3, 1.5, raw);
+    camLook.x = damp(camLook.x, 0, 2, raw); camLook.y = 1; camLook.z = damp(camLook.z, -3, 2, raw);
+  } else {
+    let fx = SW.x, fz = SW.z;
+    if (T.on && !T.dying && G.mode === 'play') { fx = lerp(fx, T.x, 0.3); fz = lerp(fz, T.z, 0.3); }
+    const lx = clamp(fx * P.cam.follow, -P.cam.boundX, P.cam.boundX), lz = clamp(fz * P.cam.follow - 1.5, P.cam.boundZ0, P.cam.boundZ1), kk = P.cam.k;
+    camLook.x = damp(camLook.x, lx, kk, raw); camLook.y = damp(camLook.y, 1.2, kk, raw); camLook.z = damp(camLook.z, lz, kk, raw);
+    camPos.x = damp(camPos.x, lx * 0.85, kk, raw); camPos.y = damp(camPos.y, P.cam.h + 1.2, kk * 0.8, raw); camPos.z = damp(camPos.z, lz + P.cam.d, kk, raw);
+  }
+  // el ratón se proyecta con la cámara sin temblor (el shake no mueve el objetivo del enjambre)
+  camera.position.copy(camPos); camera.lookAt(camLook); camera.updateMatrixWorld();
+  if (mouse.has && !mouse.lock && G.mode === 'play') projectMouse();
+  const sh = J.shakeOffset();
+  camera.position.set(camPos.x + sh.x, camPos.y + sh.y, camPos.z + sh.z);
+  camera.lookAt(camLook.x + sh.x * 0.5, camLook.y + sh.y * 0.5, camLook.z);
+  camera.rotateZ(sh.roll);
+  sky.position.copy(camera.position);
+  // sonido continuo
+  if (AUD.on) {
+    const ct = SFX.ctx.currentTime, paused = window.labPaused || G.mode !== 'play';
+    const v = Math.min(Math.hypot(SW.vx, SW.vz) || 0, 40);
+    AUD.bg.gain.setTargetAtTime(paused ? 0 : 0.03 + G.bees / P.maxBees * 0.06 + Math.min(v / 17, 1) * 0.04, ct, 0.08);
+    AUD.o1.frequency.setTargetAtTime(150 + v * 4 + SW.ballK * 50 + (SW.diveT > 0 ? 80 : 0), ct, 0.05);
+    AUD.o2.frequency.setTargetAtTime(157 + v * 4 + SW.ballK * 55 + (SW.diveT > 0 ? 85 : 0), ct, 0.05);
+    AUD.bf.frequency.setTargetAtTime(500 + v * 40 + SW.ballK * 400, ct, 0.08);
+    AUD.fg.gain.setTargetAtTime(window.labPaused || frozen ? 0 : clamp(G.burning / 70, 0, 1) * 0.5 + (T.on && G.mode === 'play' && !T.dying ? 0.35 : 0), ct, 0.3);
+    for (const k in sndT) if (k !== 'music') sndT[k] -= raw;
+    if (!window.labPaused) music(raw);
+  }
+  updateFloats(raw); updateBig(raw); updateHud(raw);
+  composer.render();
+  if (!LAB.ready) LAB.ready = true;
+}
+
+// ===================== Arranque =====================
+for (let k = 0; k < P.boss.hp; k++) hud.pips.appendChild(document.createElement('i'));
+setupTitle();
+Object.assign(LAB, {
+  get G() { return G; }, P, newGame, start, SW, T, U, Q, mi: () => MI,
+  // simulación rápida sin dibujar (para equilibrar)
+  sim(sec) { const n = Math.round(sec * 120); for (let i = 0; i < n; i++) step(H120); return { t: G.time, mi: MI, mode: G.mode, forest: G.forest, hive: G.hiveHeat, burning: G.burning, bees: G.bees, result: G.result, hp: T.hp }; },
+  toScreen(x, z, y = 0) { V1.set(x, y, z).project(camera); return [Math.round((V1.x + 1) / 2 * innerWidth), Math.round((1 - V1.y) / 2 * innerHeight)]; },
+  burningCells: () => burningList.map(c => [cxOf(c), czOf(c), I[c]]),
+  water: () => ({ river: riverX(SW.z), puddles: PUDDLES.map((p, k) => [p.x, p.z, PSTATE[k].cap]) }),
+  act: { aim(x, z) { if (!isFinite(x) || !isFinite(z)) return; mouse.gx = x; mouse.gz = z; mouse.has = true; mouse.lock = true; }, release: () => releaseWater(0), dive: () => dive(), ball(b) { SW.ball = b; } },
+  goMap(i) { if (G.mode === 'title') start(); startMap(i); },
+  showUp() { G.lastBonus = 1234; showUpgrade(); }, chooseUp,
+  clearTexts() { for (const f of floats) { f.on = false; f.el.style.display = 'none'; } bigQ.length = 0; bigCur = null; bigEl.classList.remove('on'); },
+});
+runLoop(update, render);
+</script>
+</body>
+</html>
