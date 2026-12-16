@@ -343,7 +343,7 @@ const P = {
   g: 20, ballR: 0.36, maxSpeed: 40, wallE: 0.5,
   flipLen: 2.55, flipR1: 0.34, flipR2: 0.17, flipOmega: 28, flipRest: 0.45, flipUp: 0.5, flipE: 0.2,
   plungerMin: 26, plungerMax: 38, chargeTime: 0.85,
-  cell: 0.62, floorH: 0.5,
+  cell: 0.62, floorH: 0.84,
   breakSpeed: 6, breakExtra: 6, wideBreak: 9, buildE: 0.4, collapseAt: 0.4, spillChance: 0.5,
   bumperR: 0.42, bumperKick: 15, slingKick: 6, slingMin: 8, slingCd: 1.2,
   craneR: 2.1, craneOmega: 1.0, craneKick: 13, craneWeightR: 0.5,
@@ -351,7 +351,7 @@ const P = {
   trenchZ: 9.75, drainZ: 10.9,
   balls: 3, time: 150, ballSave: 6, nudgeV: 4.5, nudgeWindow: 3, nudgeMax: 3, tiltTime: 3,
   winFrac: 0.9, stuckTime: 1.6,
-  camH: 20, camBack: 19, camFzHigh: 1.3, camFzLow: 2.3, tableTilt: 0.105, bloom: 0.55,
+  camH: 20, camBack: 19, camFzHigh: 1.3, camFzLow: 2.3, tableTilt: 0.105, bloom: 0.42,
   pts: { block: 100, recycle: 25, bumper: 50, crane: 100, sling: 10, building: 5000, comboCash: 50, timeBonus: 100, ballBonus: 2000 }
 };
 
@@ -363,7 +363,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.22;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
@@ -374,7 +374,7 @@ const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 70
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), P.bloom, 0.45, 0.82);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), P.bloom, 0.35, 0.96); // umbral alto: solo neón, chispas y ventanas brillan
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
@@ -420,7 +420,7 @@ const CRANE = { x: 0, z: -3.2 };
 const floorTex = canvasTex(1024, 1908, (x, W, H) => {
   const sx = W / (F.x1 - F.x0), sz = H / (F.z1 - F.z0);
   const px = v => (v - F.x0) * sx, pz = v => (v - F.z0) * sz;
-  x.fillStyle = '#23263a'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#2b2f47'; x.fillRect(0, 0, W, H);
   for (let i = 0; i < 9000; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(255,246,232,0.045)' : 'rgba(0,0,0,0.12)'; x.fillRect(Math.random() * W, Math.random() * H, rand(1, 4), rand(1, 4)); }
   // fuera del arco superior: acera oscura
   x.fillStyle = '#1a1c2c'; x.beginPath(); x.rect(0, 0, W, pz(-8));
@@ -562,8 +562,9 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 40, 20), skyMat);
 sky.frustumCulled = false;
 scene.add(sky);
 
-scene.add(new THREE.HemisphereLight('#ffb27a', '#2b2d4a', 0.75));
-const sun = new THREE.DirectionalLight('#ffb070', 3.0);
+scene.add(new THREE.HemisphereLight('#ffc89a', '#3a3f66', 1.4));
+// luz clave cálida (atardecer)
+const sun = new THREE.DirectionalLight('#ffb070', 3.8);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 90 });
@@ -573,9 +574,21 @@ const sunTarget = L2W(0.5, 0, -2, new THREE.Vector3());
 sun.target.position.copy(sunTarget);
 sun.position.copy(sunTarget).addScaledVector(SUN_DIR, 45);
 scene.add(sun, sun.target);
-const fill = new THREE.DirectionalLight('#2de2e6', 0.7);
-fill.position.set(8, 10, 14);
+const fill = new THREE.DirectionalLight('#7fe9f0', 1.3); // relleno frío desde el lado opuesto
+fill.position.set(-12, 9, 16);
 scene.add(fill);
+// foco cálido sobre las aletas: que se lean la bola y las palas
+const flipSpot = new THREE.SpotLight('#ffe2b8', 38, 26, 0.8, 0.6, 1.25);
+flipSpot.position.copy(L2W(0, 9, 13, new THREE.Vector3()));
+flipSpot.target.position.copy(L2W(0, 0, 5.5, new THREE.Vector3()));
+scene.add(flipSpot, flipSpot.target);
+// contraluz cian rasante desde el fondo: perfila edificios y escombros
+const rim = new THREE.DirectionalLight('#2de2e6', 1.1);
+rim.position.copy(L2W(0, 6, -30, new THREE.Vector3()));
+scene.add(rim);
+// destello de impacto (una luz reutilizada)
+const boomLight = new THREE.PointLight('#ffb35c', 0, 12, 1.6);
+boomLight.position.y = 2; table.add(boomLight);
 
 // Suelo lejano y skyline de la ciudad (siluetas con ventanas)
 const ground = new THREE.Mesh(new THREE.CircleGeometry(260, 48), new THREE.MeshStandardMaterial({ color: '#1a1b2c', roughness: 1 }));
@@ -605,7 +618,8 @@ const cabinet = new THREE.Mesh(new THREE.BoxGeometry(floorW + 0.6, 1.2, floorL +
 cabinet.position.set(floor.position.x, -0.61, floor.position.z);
 cabinet.receiveShadow = true;
 table.add(cabinet);
-const chromeMat = new THREE.MeshStandardMaterial({ color: '#e8ecf4', metalness: 1, roughness: 0.16, envMap: envTex, envMapIntensity: 1.2 });
+// cromo satinado: reflejo suave para que no reviente en bloom
+const chromeMat = new THREE.MeshStandardMaterial({ color: '#9aa3b8', metalness: 0.85, roughness: 0.38, envMap: envTex, envMapIntensity: 0.45 });
 for (const sx of [F.x0 - 0.3, F.x1 + 0.3]) {
   const trim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, floorL + 0.6), chromeMat);
   trim.position.set(sx, 0.02, floor.position.z); table.add(trim);
@@ -712,7 +726,7 @@ const flippers = [
 ];
 for (const f of flippers) {
   f.a = f.rest; f.w = 0; f.pressed = false; f.sq = 0; f.glow = 0;
-  const capMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.35, metalness: 0.1, emissive: '#ffd23f', emissiveIntensity: 0.05 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', roughness: 0.35, metalness: 0.1, emissive: '#ffd23f', emissiveIntensity: 0.08 });
   const sideMat = new THREE.MeshStandardMaterial({ color: '#1b1d2c', roughness: 0.6, emissive: '#2de2e6', emissiveIntensity: 0.35 });
   f.mesh = new THREE.Mesh(flipGeo, [capMat, sideMat]);
   f.mesh.castShadow = true; f.capMat = capMat; f.sideMat = sideMat;
@@ -795,11 +809,11 @@ const buildings = BUILD_DEFS.map(def => {
   bd.z0 = def.cz - def.nz * P.cell / 2; bd.z1 = def.cz + def.nz * P.cell / 2;
   // cartel de neón en el tejado
   const sign = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.06), new THREE.MeshStandardMaterial({ color: '#1b1d2c', roughness: 0.6 }));
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.7, 0.06), new THREE.MeshStandardMaterial({ color: '#1b1d2c', roughness: 0.6 }));
   const neonMat = new THREE.MeshBasicMaterial({ map: signTex(def.name, def.neon), transparent: true, depthWrite: false });
   neonMat.color.setScalar(2.4);
-  const neon = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.56), neonMat); neon.position.z = 0.04;
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.3, 0.04), new THREE.MeshStandardMaterial({ color: '#3a3f58' })); legs.position.y = -0.4;
+  const neon = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.7), neonMat); neon.position.z = 0.04;
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.34, 0.04), new THREE.MeshStandardMaterial({ color: '#3a3f58' })); legs.position.y = -0.5;
   sign.add(board, neon, legs); board.castShadow = true;
   table.add(sign);
   // depósito de agua
@@ -828,7 +842,7 @@ const getCol = (bd, ix, iz) => (ix < 0 || iz < 0 || ix >= bd.nx || iz >= bd.nz) 
 function buildCity() {
   const used = [0, 0]; let total = 0;
   for (const bd of buildings) {
-    bd.cols = []; bd.grid = []; bd.down = false; bd.remaining = 0; bd.cool = 0; bd.wobble = 0; bd.anim = true; bd.signFall = -1; bd.top = 0;
+    bd.cols = []; bd.grid = []; bd.ghost = []; bd.sinkT = -1; bd.down = false; bd.remaining = 0; bd.cool = 0; bd.wobble = 0; bd.anim = true; bd.signFall = -1; bd.top = 0;
     for (let ix = 0; ix < bd.nx; ix++) for (let iz = 0; iz < bd.nz; iz++) {
       const x = bd.cx + (ix - (bd.nx - 1) / 2) * P.cell, z = bd.cz + (iz - (bd.nz - 1) / 2) * P.cell;
       let h = bd.h; if (Math.random() < 0.35) h--; if ((ix === 0 || ix === bd.nx - 1) && Math.random() < 0.3) h--; h = Math.max(2, h);
@@ -1336,6 +1350,7 @@ function hitBuilding(bd, col, nx, nz, speed, px, pz) {
   if (!removed) return;
   // juice: sonido + hit stop → flash → partículas → texto
   J.stop(40 + 80 * pow);
+  boom(px, 1.2, pz, 10 + 30 * pow);
   J.shake(0.18 + 0.4 * pow, -nx, nz);
   S.crunch(pow);
   G.combo += removed; G.bestCombo = Math.max(G.bestCombo, G.combo); G.broken += removed;
@@ -1355,16 +1370,22 @@ function collapseBuilding(bd, quiet = false) {
   let made = 0;
   for (const col of bd.cols) {
     col.blocks.forEach((blk, i) => {
-      hideBlock(blk);
       const y = (i + 0.5) * P.floorH + col.yOff;
-      burstBricks(col.x, y, col.z, rand(-1, 1), rand(-1, 1), blk.c, 2, 0.6);
+      bd.ghost.push({ blk, x: col.x, z: col.z, y, vy: rand(-0.5, 0.5), d: rand(0, 0.12) + (col.blocks.length - i) * 0.015, tx: (bd.cx - col.x) * rand(0.2, 0.5), tz: (bd.cz - col.z) * rand(0.2, 0.5) });
+      if (i % 2) burstBricks(col.x, y, col.z, rand(-1, 1), rand(-1, 1), blk.c, 2, 0.6);
       if (i % 2 === 0 && made < 14) { made++; const a = rand(0, 6.28), sp = rand(1, 3.5); spawnDebris(col.x + Math.cos(a) * 0.5, col.z + Math.sin(a) * 0.5, Math.cos(a) * sp, Math.sin(a) * sp, blk.c, y, rand(0, 3)); }
     });
     col.blocks = [];
   }
   bd.remaining = 0;
-  for (let i = 0; i < 26; i++) spawnDust(bd.cx + rand(-1, 1), rand(0.2, 2.2), bd.cz + rand(-1, 1), rand(-2.5, 2.5), rand(0.5, 2.5), rand(-2.5, 2.5), 0.3, rand(0.8, 1.6), rand(1, 1.8));
-  burstSparks(bd.cx, 2, bd.cz, 18, 9, 0xff8a3d);
+  bd.sinkT = 0; bd.anim = true;
+  const Ht = bd.h * P.floorH;
+  // columna de polvo + anillo rasante que barre la calle
+  for (let i = 0; i < 30; i++) spawnDust(bd.cx + rand(-1, 1), rand(0.3, Ht), bd.cz + rand(-1, 1), rand(-2, 2), rand(0.8, 3), rand(-2, 2), 0.35, rand(1.0, 1.9), rand(1.2, 2.0), i % 3 ? 0xd9c4a6 : 0xc8a78a);
+  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; spawnDust(bd.cx + Math.cos(a) * 0.8, 0.25, bd.cz + Math.sin(a) * 0.8, Math.cos(a) * rand(4, 7), rand(0.1, 0.6), Math.sin(a) * rand(4, 7), 0.3, rand(0.7, 1.2), rand(1.0, 1.6)); }
+  burstSparks(bd.cx, Ht * 0.6, bd.cz, 28, 10, 0xff8a3d);
+  burstSparks(bd.cx, Ht * 0.3, bd.cz, 14, 7, 0xffd23f);
+  boom(bd.cx, Ht * 0.6, bd.cz, 90);
   bd.signFall = 0; bd.tank.visible = false;
   burstBricks(bd.tank.position.x, bd.tank.position.y, bd.tank.position.z, 0, 0, 0x7a4a32, 6, 0.4);
   if (quiet) return;
@@ -1373,7 +1394,12 @@ function collapseBuilding(bd, quiet = false) {
   J.slow(500, 0.25); J.flash(140, '#ffd23f', 0.45); J.shake(0.85, 0, -1); J.stop(90);
   S.collapse(); setTimeout(() => S.truck(), 650);
   showMsg('¡DERRIBADO!', `${bd.name} · +${fmtN(pts)} · el camión vacía la zanja`, '#ffd23f', 1.9);
-  floatText(bd.cx, 3, bd.cz, bd.name + ' ABAJO', '#2de2e6', 34, 1.4);
+  floatText(bd.cx, 4.2, bd.cz, bd.name + ' ABAJO', '#2de2e6', 34, 1.4);
+}
+
+function boom(x, y, z, I) {
+  if (boomLight.intensity > I) return;
+  boomLight.position.set(x, y, z); boomLight.intensity = I;
 }
 
 function checkWin() {
@@ -1543,7 +1569,23 @@ function updateParticles(dt) {
 
 function updateBuildings(dt) {
   let dirty = false, cdirty = false;
+  boomLight.intensity *= Math.exp(-dt * 7);
   for (const bd of buildings) {
+    // implosión: los bloques del edificio derribado se hunden temblando en el suelo
+    if (bd.sinkT >= 0 && bd.ghost.length) {
+      bd.sinkT += dt; dirty = true; cdirty = true;
+      let w = 0;
+      for (const gh of bd.ghost) {
+        const t = bd.sinkT - gh.d;
+        if (t > 0) { gh.vy -= 26 * dt; gh.y += gh.vy * dt; }
+        if (gh.y < -P.floorH) { hideBlock(gh.blk); if (Math.random() < 0.15) burstDust(gh.x, 0.1, gh.z, 1, 0.9); continue; }
+        const k = clamp(t / 0.6, 0, 1), jx = Math.sin(J.time * 70 + gh.x * 9) * 0.06 * (1 - k);
+        blockMeshes[gh.blk.m].setMatrixAt(gh.blk.i, _m4.compose(_p.set(gh.x + jx + gh.tx * k, gh.y, gh.z + gh.tz * k), _q.setFromEuler(_e.set(gh.tz * k * 0.5, 0, -gh.tx * k * 0.5)), _s.set(1, 1, 1)));
+        blockMeshes[gh.blk.m].setColorAt(gh.blk.i, bd.sinkT < 0.09 ? _c.setHex(gh.blk.c).lerp(_c2.set(1, 0.95, 0.8), 0.85) : _c.setHex(gh.blk.c).multiplyScalar(1 - 0.45 * k));
+        bd.ghost[w++] = gh;
+      }
+      bd.ghost.length = w;
+    }
     if (bd.wobble > 0) { bd.wobble = Math.max(0, bd.wobble - dt); bd.anim = true; }
     // cartel que cae al derribar
     if (bd.signFall >= 0) {
@@ -1580,7 +1622,7 @@ function updateBuildings(dt) {
     dirty = true;
     if (!bd.down) {
       bd.top = top;
-      bd.sign.position.y = top + 0.42; bd.tank.position.y = top;
+      bd.sign.position.y = top + 0.52; bd.tank.position.y = top;
       if (bd.scaffold) bd.scaffold.scale.y = clamp(top / (bd.h * P.floorH), 0.05, 1);
     }
   }
@@ -1621,7 +1663,7 @@ function updateActors(dt, raw) {
     f.mesh.rotation.y = -f.a;
     f.sq = Math.max(0, f.sq - raw * 9); f.glow = Math.max(0, f.glow - raw * 5);
     f.mesh.scale.set(1 + 0.07 * f.sq, 1 + 0.12 * f.sq, 1 - 0.14 * f.sq);
-    f.capMat.emissiveIntensity = 0.05 + f.glow * 0.8 + (f.pressed ? 0.15 : 0);
+    f.capMat.emissiveIntensity = 0.08 + f.glow * 0.8 + (f.pressed ? 0.15 : 0);
     f.sideMat.emissiveIntensity = G.tiltT > 0 ? 0.05 : 0.35 + f.glow * 1.5;
   }
   // conos
@@ -1773,7 +1815,7 @@ window.addEventListener('resize', () => {
 J.shakeMax = 0.6;
 newGame();
 Object.defineProperty(window.__lab, 'G', { get: () => G, configurable: true });
-Object.assign(window.__lab, { P, newGame, start, restart, buildings, ball, flippers });
+Object.assign(window.__lab, { P, newGame, start, restart, buildings, ball, flippers, collapseBuilding });
 runLoop(update, render);
 </script>
 </body>

@@ -27,8 +27,8 @@
   #hScore{font:400 34px/1 Georgia,serif;color:#c9a14a;text-shadow:0 0 14px #c9a14a55,0 3px 0 #000}
   .lbl{font:700 11px system-ui;letter-spacing:4px;color:#d9e2ec;opacity:.7;margin-top:6px}
   #hMsg{position:absolute;left:0;right:0;top:24%;text-align:center;font:400 54px Georgia,serif;letter-spacing:4px;opacity:0;text-shadow:0 0 26px currentColor,0 4px 0 #000}
-  #hHint{position:absolute;left:0;right:0;bottom:34px;text-align:center;font:600 16px system-ui;color:#eef3f8;letter-spacing:1px;opacity:0;transition:opacity .3s;text-shadow:0 2px 0 #000,0 0 10px #000}
-  #hHint span{background:#0d0f14c8;border:1px solid #3ae0ff55;padding:8px 16px;border-radius:999px}
+  #hHint{position:absolute;left:150px;right:150px;bottom:84px;text-align:center;font:600 13px/1.9 system-ui;pointer-events:none;color:#eef3f8;letter-spacing:1px;opacity:0;transition:opacity .3s;text-shadow:0 2px 0 #000,0 0 10px #000}
+  #hHint span{background:#0d0f14b0;border:1px solid #3ae0ff44;padding:4px 12px;border-radius:999px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
   .ft{position:absolute;left:0;top:0;font:900 22px system-ui;white-space:nowrap;text-shadow:0 2px 0 #000,0 0 12px currentColor;will-change:transform}
   #hTitle,#hEnd{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:opacity .35s}
   #hTitle{background:radial-gradient(ellipse at 50% 55%,#0d0f1400 25%,#0d0f14c8 100%)}
@@ -1123,24 +1123,32 @@ composer.addPass(new OutputPass());
 
 // Calidad adaptativa: si baja de 50 FPS se renderiza a menos resolución y se escala hacia arriba
 const QL = [{ s: 1.0, refl: 1 }, { s: 0.75, refl: 1 }, { s: 0.75, refl: 0 }, { s: 0.6, refl: 0 }, { s: 0.5, refl: 0 }, { s: 0.4, refl: 0 }];
-const Q = { level: 0, fps: 60, scale: 1, acc: 0, n: 0, warm: 0, last: performance.now() };
+const Q = { level: 0, fps: 60, scale: 1, acc: 0, n: 0, warm: 0, slow: 0, last: performance.now() };
 function applyQuality() {
   const q = QL[Q.level];
   Q.scale = q.s;
   composer.setPixelRatio(basePR * q.s);
   composer.setSize(innerWidth, innerHeight);
   U.uRefl.value = q.refl;
+  // a menos resolución el bloom se extiende más en pantalla: compensarlo para que no lave la imagen
+  bloom.strength = P.bloomStrength * (0.5 + 0.5 * q.s); bloom.radius = P.bloomRadius * (0.5 + 0.5 * q.s);
   PU.value = (innerHeight * basePR * q.s) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
 }
 applyQuality();
 function measureFps() {
   const now = performance.now(), d = (now - Q.last) / 1000; Q.last = now;
-  if (d > 0.25 || window.labPaused || document.hidden) return;
+  if (d > 2 || window.labPaused || document.hidden) return; // parones largos (pestaña oculta, pausa): no cuentan
   Q.warm += d; if (Q.warm < 2.5) return;
+  // frames muy lentos (<4 FPS): si se repiten, bajar calidad de golpe; un parón suelto se olvida
+  if (d > 0.25) {
+    if (++Q.slow >= 4 && Q.level < QL.length - 1) { Q.level = Math.min(QL.length - 1, Q.level + 2); applyQuality(); Q.warm = 1.0; Q.slow = 0; Q.acc = 0; Q.n = 0; }
+    return;
+  }
+  Q.slow = Math.max(0, Q.slow - 0.25);
   Q.acc += d; Q.n++;
   if (Q.acc >= 1.5) {
     Q.fps = Q.n / Q.acc; Q.acc = 0; Q.n = 0;
-    if (Q.fps < P.minFPS && Q.level < QL.length - 1) { Q.level++; applyQuality(); Q.warm = 1.0; }
+    if (Q.fps < P.minFPS && Q.level < QL.length - 1) { Q.level = Math.min(QL.length - 1, Q.level + (Q.fps < 25 ? 2 : 1)); applyQuality(); Q.warm = 1.0; }
   }
 }
 
@@ -1168,7 +1176,7 @@ hud.innerHTML = `
 <div id="hErr"></div>`;
 const $ = id => document.getElementById(id);
 const H = { top: $('hTop'), time: $('hTime'), mass: $('hMass'), combo: $('hCombo'), score: $('hScore'), msg: $('hMsg'), hint: $('hHint'), title: $('hTitle'), end: $('hEnd'), fl: [...document.querySelectorAll('.fl')] };
-let msgT = 0, msgMax = 1, hintT = 0;
+let msgT = 0, msgMax = 1, hintT = 0, hintLast = performance.now();
 function showMsg(text, color = '#3ae0ff', dur = 1.4, size = 54) {
   H.msg.textContent = text; H.msg.style.color = color; H.msg.style.fontSize = size + 'px'; msgT = msgMax = dur;
 }
@@ -1257,7 +1265,7 @@ function newGame(mode = 'title') {
 function start() {
   newGame('play');
   S.start();
-  showHint('Clic izq. = dividir · Clic der. o ESPACIO = imantar y fundir · Las gotas pequeñas caben por las rendijas', 7);
+  showHint('Clic izq. = dividir · Clic der. o ESPACIO = imantar y fundir · Las gotas pequeñas caben por las rendijas', 6);
   ripple(START.x, START.z, 1);
   beads(START.x, START.z, 12, 5);
 }
@@ -1747,7 +1755,8 @@ function updHud(raw) {
   }
   if (msgT > 0) { msgT -= raw; const k = 1 - msgT / msgMax; H.msg.style.opacity = Math.min(1, msgT * 3).toFixed(3); H.msg.style.transform = `scale(${(k < 0.1 ? 0.6 + k * 5 : 1.1 - Math.min(0.1, k * 0.15)).toFixed(3)})`; }
   else H.msg.style.opacity = 0;
-  if (hintT > 0) { hintT -= raw; H.hint.style.opacity = Math.min(1, hintT * 2); } else H.hint.style.opacity = 0;
+  const nowH = performance.now(), realD = Math.min(0.5, (nowH - hintLast) / 1000); hintLast = nowH;
+  if (hintT > 0) { if (!window.labPaused) hintT -= realD; H.hint.style.opacity = Math.min(1, hintT * 2); } else H.hint.style.opacity = 0;
   if (G.mode === 'end') H.end.style.opacity = clamp((G.endT - 0.5) * 3, 0, 1);
   H.top.style.opacity = G.mode === 'title' ? 0 : 1;
 }
