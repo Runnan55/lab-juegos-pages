@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>P1 · La Farera</title>
+<style>
+  html,body{margin:0;height:100%;background:#071328;overflow:hidden}
+  body{display:grid;place-items:center}
+  canvas{display:block;cursor:none;image-rendering:auto}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// ===== Núcleo de juice del laboratorio (shake, hit stop, partículas, textos, sonido) =====
+// Todo local: sin servidores. El sonido se sintetiza con WebAudio.
+const J = {
+  trauma: 0, shakeMax: 12, hitstop: 0, flashT: 0, flashColor: '#fff',
+  slowT: 0, parts: [], texts: [], dirX: 0, dirY: 0,
+  // añade trauma (0-1) y una dirección opcional para el empujón de cámara
+  shake(t, dx = 0, dy = 0) {
+    this.trauma = Math.min(1, this.trauma + t);
+    const l = Math.hypot(dx, dy) || 1;
+    this.dirX = dx / l; this.dirY = dy / l;
+  },
+  stop(ms) { this.hitstop = Math.max(this.hitstop, ms / 1000); },
+  flash(ms, color = '#fff') { this.flashT = ms / 1000; this.flashColor = color; },
+  slow(ms) { this.slowT = Math.max(this.slowT, ms / 1000); },
+  // ráfaga de partículas con forma definida
+  burst(x, y, o = {}) {
+    const n = o.n || 12;
+    for (let i = 0; i < n; i++) {
+      const a = (o.angle ?? Math.random() * Math.PI * 2) + (o.spread ?? Math.PI * 2) * (Math.random() - 0.5);
+      const s = (o.speed || 300) * (0.4 + Math.random() * 0.8);
+      this.parts.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: (o.life || 0.6) * (0.6 + Math.random() * 0.6), max: 0,
+        size: (o.size || 6) * (0.6 + Math.random() * 0.8),
+        color: o.colors ? o.colors[(Math.random() * o.colors.length) | 0] : (o.color || '#fff'),
+        g: o.gravity || 0, drag: o.drag ?? 3, shape: o.shape || 'circle',
+        rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 14, outline: o.outline || null
+      });
+      this.parts[this.parts.length - 1].max = this.parts[this.parts.length - 1].life;
+    }
+    if (this.parts.length > 600) this.parts.splice(0, this.parts.length - 600);
+  },
+  text(x, y, str, color = '#fff', size = 22) {
+    this.texts.push({ x, y, str, color, size, life: 0.9, max: 0.9 });
+  },
+  update(dt) {
+    this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    this.flashT = Math.max(0, this.flashT - dt);
+    this.slowT = Math.max(0, this.slowT - dt);
+    for (const p of this.parts) {
+      p.vx -= p.vx * p.drag * dt; p.vy -= p.vy * p.drag * dt; p.vy += p.g * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; p.life -= dt;
+    }
+    this.parts = this.parts.filter(p => p.life > 0);
+    for (const t of this.texts) { t.y -= 40 * dt; t.life -= dt; }
+    this.texts = this.texts.filter(t => t.life > 0);
+  },
+  // aplica el temblor de cámara (llamar tras ctx.save())
+  camera(ctx, time) {
+    const k = this.trauma * this.trauma * this.shakeMax;
+    if (k <= 0.01) return;
+    const nx = Math.sin(time * 91.7) + Math.sin(time * 37.3) * 0.5;
+    const ny = Math.cos(time * 83.1) + Math.cos(time * 41.9) * 0.5;
+    ctx.translate(nx * k * 0.6 + this.dirX * k * 0.6, ny * k * 0.6 + this.dirY * k * 0.6);
+    ctx.rotate(Math.sin(time * 53) * k * 0.0015);
+  },
+  drawParts(ctx) {
+    for (const p of this.parts) {
+      const a = Math.max(0, p.life / p.max), s = p.size * (0.4 + 0.6 * a);
+      ctx.globalAlpha = Math.min(1, a * 1.4);
+      ctx.fillStyle = p.color;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      if (p.shape === 'rect') ctx.fillRect(-s / 2, -s / 4, s, s / 2);
+      else if (p.shape === 'tri') { ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.8, s * 0.6); ctx.lineTo(-s * 0.8, s * 0.6); ctx.closePath(); ctx.fill(); }
+      else if (p.shape === 'star') { starPath(ctx, 0, 0, s, s * 0.45, 5); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(0, 0, s / 2, 0, 6.283); ctx.fill(); }
+      if (p.outline) { ctx.strokeStyle = p.outline; ctx.lineWidth = 1.5; ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  },
+  drawTexts(ctx, font = 'system-ui, sans-serif', outline = '#000') {
+    for (const t of this.texts) {
+      const a = t.life / t.max, pop = 1 + Math.max(0, (a - 0.8)) * 3;
+      ctx.globalAlpha = Math.min(1, a * 2);
+      ctx.font = `900 ${t.size * pop}px ${font}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5; ctx.strokeStyle = outline; ctx.strokeText(t.str, t.x, t.y);
+      ctx.fillStyle = t.color; ctx.fillText(t.str, t.x, t.y);
+    }
+    ctx.globalAlpha = 1;
+  },
+  drawFlash(ctx, w, h) {
+    if (this.flashT <= 0) return;
+    ctx.globalAlpha = Math.min(0.6, this.flashT * 6);
+    ctx.fillStyle = this.flashColor; ctx.fillRect(-50, -50, w + 100, h + 100);
+    ctx.globalAlpha = 1;
+  }
+};
+
+function starPath(ctx, x, y, r1, r2, n) {
+  ctx.beginPath();
+  for (let i = 0; i < n * 2; i++) {
+    const r = i % 2 ? r2 : r1, a = i * Math.PI / n - Math.PI / 2;
+    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  ctx.closePath();
+}
+
+// ===== Sonido sintetizado (WebAudio). Se activa con el primer clic o tecla =====
+const SFX = {
+  ctx: null, master: null, muted: false,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain(); this.master.gain.value = 0.35;
+    this.master.connect(this.ctx.destination);
+  },
+  // tono con deslizamiento de frecuencia
+  tone(f0, f1, dur, type = 'sine', vol = 0.5, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  },
+  // ruido filtrado (golpes, salpicaduras, viento)
+  noise(dur, vol = 0.4, freq = 1200, type = 'lowpass', delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay, n = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    s.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = vol;
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t);
+  },
+  // variación de tono aleatoria ±10 %
+  vary(f) { return f * (0.9 + Math.random() * 0.2); }
+};
+
+// ===== Lienzo a pantalla completa con tamaño lógico fijo =====
+function setupCanvas(W, H) {
+  const c = document.getElementById('c');
+  const ctx = c.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  c.width = W * dpr; c.height = H * dpr;
+  function fit() {
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    c.style.width = (W * s) + 'px'; c.style.height = (H * s) + 'px';
+  }
+  window.addEventListener('resize', fit); fit();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { c, ctx, dpr, toLocal(e) {
+    const r = c.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / (r.width || 1) * W, y: (e.clientY - r.top) / (r.height || 1) * H };
+  } };
+}
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// Bucle principal: respeta la pausa del panel y el hit stop (las partículas siguen vivas)
+function runLoop(update, render) {
+  let last = performance.now();
+  function frame(now) {
+    let dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!window.labPaused) {
+      J.update(dt);
+      if (J.hitstop > 0) J.hitstop -= dt;
+      else update(J.slowT > 0 ? dt * 0.35 : dt);
+    }
+    render(now / 1000);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ¿El evento viene del panel de puntuación? (para no disparar el juego al pulsar sus botones)
+const isUi = e => !!(e.target && e.target.closest && e.target.closest('#labBtn,#labOv'));
+
+
+// ===== P1 · La Farera =====
+// Paleta: noche, mar, haz ámbar, coral, espuma
+const PAL = { night: '#0b1d3a', sea: '#1f6f8b', amber: '#ffb347', coral: '#ff5e5b', foam: '#f4f1de', ink: '#06101f' };
+const W = 960, H = 540, CX = 480, CY = 285;
+const { ctx, toLocal } = setupCanvas(W, H);
+J.shakeMax = 14;
+
+// Parámetros de ajuste (fuera de la lógica)
+const P = {
+  dawn: 120, lighthouseHp: 15, ropeLen: 330, islandR: 118,
+  anchorR: 18, spring: 95, damping: 5.2, maxSpeed: 1700,
+  hitSpeed: 220, chainSpeed: 300, comboWindow: 1.2,
+  types: {
+    small: { r: 11, hp: 1, speed: 62, mass: 0.7, score: 50 },
+    normal: { r: 15, hp: 2, speed: 44, mass: 1, score: 100 },
+    big: { r: 27, hp: 6, speed: 26, mass: 3, score: 400 }
+  }
+};
+
+// Islote irregular precalculado
+const island = [];
+for (let i = 0; i < 28; i++) {
+  const a = i / 28 * Math.PI * 2;
+  island.push([CX + Math.cos(a) * (P.islandR + Math.sin(a * 3) * 10 + Math.cos(a * 5) * 7), CY + Math.sin(a) * (P.islandR * 0.78 + Math.cos(a * 4) * 8)]);
+}
+const stars = Array.from({ length: 70 }, () => [Math.random() * W, Math.random() * H * 0.9, Math.random() * 1.6 + 0.4, Math.random() * 6]);
+
+let G; // estado de la partida
+function newGame() {
+  G = {
+    mode: G ? 'play' : 'title', t: 0, hp: P.lighthouseHp, score: 0, combo: 0, comboT: 0, best: G ? G.best : 0,
+    anchor: { x: CX + 120, y: CY + 60, vx: 0, vy: 0, trail: [] },
+    mouse: { x: CX + 120, y: CY + 60 }, crabs: [], spawnT: 1.5, waveT: 30, beam: 0,
+    hurtT: 0, endT: 0, kills: 0, whooshT: 0, waveMsg: 0
+  };
+}
+newGame();
+window.__lab = { get G() { return G; }, P, newGame };
+
+function spawnCrab(type, ang) {
+  const T = P.types[type], a = ang ?? Math.random() * Math.PI * 2, R = 600;
+  G.crabs.push({
+    type, x: CX + Math.cos(a) * R, y: CY + Math.sin(a) * R * 0.75, vx: 0, vy: 0, r: T.r, hp: T.hp, maxHp: T.hp,
+    state: 'walk', stun: 0, spin: 0, rot: 0, hitCd: 0, flash: 0, step: Math.random() * 6, dead: false, squash: 0
+  });
+}
+
+function addScore(base, x, y) {
+  G.combo++; G.comboT = P.comboWindow;
+  const pts = Math.round(base * (1 + (G.combo - 1) * 0.15));
+  G.score += pts;
+  J.text(x, y - 10, '+' + pts, G.combo > 4 ? PAL.amber : PAL.foam, 18 + Math.min(14, G.combo * 1.5));
+  if (G.combo >= 3 && G.combo % 3 === 0) J.text(x, y - 40, `¡COMBO x${G.combo}!`, PAL.amber, 26);
+}
+
+function hitCrab(c, dmg, vx, vy, src) {
+  c.hp -= dmg; c.flash = 0.12; c.hitCd = 0.15; c.squash = 1;
+  const m = P.types[c.type].mass;
+  c.vx = vx / m; c.vy = vy / m; c.state = 'fly'; c.stun = 0.7; c.spin = (Math.random() - 0.5) * 30;
+  const semi = Math.pow(2, Math.min(G.combo, 14) / 12);
+  // Orden del impacto: sonido + hit stop → flash → partículas → texto
+  SFX.tone(SFX.vary(150) * semi, 50, 0.16, 'sine', 0.7);
+  SFX.noise(0.09, 0.35, 1800);
+  J.stop(45 + dmg * 22 + (c.type === 'big' ? 40 : 0));
+  J.shake(0.18 + dmg * 0.08, vx, vy);
+  J.burst(c.x, c.y, { n: 8 + dmg * 4, colors: [PAL.coral, PAL.foam, PAL.amber], speed: 320, life: 0.5, size: 7, shape: 'tri', outline: PAL.ink });
+  if (c.hp <= 0) killCrab(c, 'smash');
+  else addScore(20, c.x, c.y);
+}
+
+function killCrab(c, how) {
+  if (c.dead) return;
+  c.dead = true; G.kills++;
+  addScore(P.types[c.type].score, c.x, c.y);
+  if (how === 'sea') {
+    SFX.noise(0.35, 0.45, 900, 'bandpass'); SFX.tone(500, 120, 0.25, 'triangle', 0.25);
+    J.burst(clamp(c.x, 10, W - 10), clamp(c.y, 10, H - 10), { n: 18, colors: [PAL.foam, PAL.sea], speed: 260, life: 0.7, size: 8, gravity: 500 });
+    J.text(clamp(c.x, 60, W - 60), clamp(c.y, 40, H - 40), '¡AL MAR!', PAL.foam, 22);
+  } else {
+    SFX.tone(SFX.vary(380), 70, 0.22, 'square', 0.25); SFX.noise(0.2, 0.5, 2500);
+    J.burst(c.x, c.y, { n: 22, colors: [PAL.coral, PAL.coral, PAL.foam, PAL.ink], speed: 420, life: 0.7, size: 9, shape: 'tri', outline: PAL.ink });
+    J.text(c.x, c.y + 18, c.type === 'big' ? '¡CRAC GORDO!' : '¡CRAC!', PAL.coral, c.type === 'big' ? 30 : 20);
+    if (c.type === 'big') { J.shake(0.5); J.flash(80, PAL.amber); J.stop(140); }
+  }
+}
+
+function update(dt) {
+  if (G.mode !== 'play') { if (G.endT > 0) G.endT -= dt; return; }
+  G.t += dt; G.beam += dt * 0.9;
+  if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
+  if (G.hurtT > 0) G.hurtT -= dt;
+  if (G.waveMsg > 0) G.waveMsg -= dt;
+
+  // Ancla: muelle hacia el ratón + cadena con longitud máxima
+  const A = G.anchor;
+  A.vx += ((G.mouse.x - A.x) * P.spring - A.vx * P.damping) * dt;
+  A.vy += ((G.mouse.y - A.y) * P.spring - A.vy * P.damping) * dt;
+  let sp = Math.hypot(A.vx, A.vy);
+  if (sp > P.maxSpeed) { A.vx *= P.maxSpeed / sp; A.vy *= P.maxSpeed / sp; sp = P.maxSpeed; }
+  A.x += A.vx * dt; A.y += A.vy * dt;
+  const dx = A.x - CX, dy = A.y - (CY - 70), d = Math.hypot(dx, dy);
+  if (d > P.ropeLen) {
+    const nx = dx / d, ny = dy / d;
+    A.x = CX + nx * P.ropeLen; A.y = CY - 70 + ny * P.ropeLen;
+    const vr = A.vx * nx + A.vy * ny;
+    if (vr > 0) { A.vx -= vr * nx * 1.3; A.vy -= vr * ny * 1.3; }
+  }
+  A.trail.unshift([A.x, A.y, sp]); if (A.trail.length > 10) A.trail.pop();
+  G.whooshT -= dt;
+  if (sp > 1000 && G.whooshT <= 0) { SFX.noise(0.25, 0.12, 700, 'bandpass'); G.whooshT = 0.35; }
+
+  // Oleadas
+  const k = Math.min(1, G.t / P.dawn);
+  G.spawnT -= dt;
+  if (G.spawnT <= 0) {
+    G.spawnT = lerp(1.6, 0.55, k);
+    const r = Math.random();
+    spawnCrab(G.t > 40 && r < 0.08 + k * 0.12 ? 'big' : r < 0.45 ? 'small' : 'normal');
+  }
+  G.waveT -= dt;
+  if (G.waveT <= 0 && G.t < P.dawn - 8) {
+    G.waveT = 28; const a = Math.random() * Math.PI * 2;
+    for (let i = 0; i < 7 + Math.floor(k * 6); i++) spawnCrab(i % 4 === 0 ? 'normal' : 'small', a + (Math.random() - 0.5) * 0.7);
+    G.waveMsg = 2; SFX.tone(220, 210, 0.5, 'sawtooth', 0.2); SFX.tone(165, 160, 0.6, 'sawtooth', 0.2, 0.45);
+  }
+
+  // Cangrejos
+  for (const c of G.crabs) {
+    if (c.dead) continue;
+    c.hitCd = Math.max(0, c.hitCd - dt); c.flash = Math.max(0, c.flash - dt); c.squash = Math.max(0, c.squash - dt * 4);
+    const T = P.types[c.type];
+    if (c.state === 'walk') {
+      const ex = CX - c.x, ey = CY - c.y, ed = Math.hypot(ex, ey) || 1;
+      const s = T.speed * (1 + k * 0.5);
+      c.vx = lerp(c.vx, ex / ed * s, 0.1); c.vy = lerp(c.vy, ey / ed * s, 0.1);
+      c.step += dt * 10;
+      if (ed < 34 + c.r) { // llega al faro
+        c.dead = true; const dmg = c.type === 'big' ? 3 : 1;
+        G.hp -= dmg; G.hurtT = 0.4; G.combo = 0;
+        SFX.tone(90, 60, 0.5, 'sawtooth', 0.4); SFX.tone(880, 860, 0.3, 'triangle', 0.15, 0.05);
+        J.shake(0.55, c.x - CX, c.y - CY); J.flash(90, PAL.coral); J.stop(90);
+        J.burst(c.x, c.y, { n: 20, colors: [PAL.coral, PAL.amber, PAL.foam], speed: 300, life: 0.6, size: 8, shape: 'rect' });
+        J.text(CX, CY - 120, `-${dmg} FARO`, PAL.coral, 28);
+        if (G.hp <= 0) endGame(false);
+      }
+    } else {
+      c.rot += c.spin * dt; c.spin *= 0.98;
+      const f = Math.exp(-2.1 * dt); c.vx *= f; c.vy *= f;
+      c.stun -= dt;
+      if (c.stun <= 0 && Math.hypot(c.vx, c.vy) < 80) { c.state = 'walk'; c.rot = 0; }
+    }
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    if (c.state === 'fly' && (c.x < -40 || c.x > W + 40 || c.y < -40 || c.y > H + 40)) killCrab(c, 'sea');
+
+    // Choque con el ancla
+    const ax = c.x - A.x, ay = c.y - A.y, ad = Math.hypot(ax, ay);
+    if (ad < c.r + P.anchorR && c.hitCd <= 0) {
+      const nx = ax / (ad || 1), ny = ay / (ad || 1);
+      if (sp > P.hitSpeed) {
+        const dmg = 1 + Math.floor((sp - P.hitSpeed) / 420);
+        hitCrab(c, dmg, A.vx * 0.85 + nx * 220, A.vy * 0.85 + ny * 220, 'anchor');
+        const loss = c.type === 'big' ? 0.55 : 0.82; A.vx *= loss; A.vy *= loss;
+      } else { // ancla lenta: el cangrejo la empuja
+        c.x = A.x + nx * (c.r + P.anchorR); c.y = A.y + ny * (c.r + P.anchorR);
+        A.vx -= nx * 60; A.vy -= ny * 60;
+      }
+    }
+  }
+  // Cangrejos voladores derriban a otros (reacción en cadena)
+  for (const a of G.crabs) {
+    if (a.dead || a.state !== 'fly') continue;
+    const sa = Math.hypot(a.vx, a.vy);
+    if (sa < P.chainSpeed) continue;
+    for (const b of G.crabs) {
+      if (b === a || b.dead || b.hitCd > 0) continue;
+      const dx2 = b.x - a.x, dy2 = b.y - a.y, dd = Math.hypot(dx2, dy2);
+      if (dd < a.r + b.r) {
+        const nx = dx2 / (dd || 1), ny = dy2 / (dd || 1);
+        hitCrab(b, 1, a.vx * 0.75 + nx * 150, a.vy * 0.75 + ny * 150, 'chain');
+        a.vx *= 0.55; a.vy *= 0.55; a.hitCd = 0.1;
+      }
+    }
+  }
+  G.crabs = G.crabs.filter(c => !c.dead);
+
+  if (G.t >= P.dawn) endGame(true);
+}
+
+function endGame(win) {
+  G.mode = win ? 'win' : 'lose'; G.endT = 0.8;
+  if (win) {
+    G.score += G.hp * 300; G.best = Math.max(G.best, G.score);
+    J.slow(500); J.flash(200, PAL.amber);
+    [523, 659, 784, 1046].forEach((f, i) => SFX.tone(f, f, 0.3, 'triangle', 0.3, i * 0.12));
+    for (const c of G.crabs) { J.burst(c.x, c.y, { n: 6, colors: [PAL.amber, PAL.foam], speed: 200 }); }
+    G.crabs = [];
+  } else {
+    G.best = Math.max(G.best, G.score);
+    J.slow(600); J.shake(1); J.flash(250, PAL.coral);
+    [392, 330, 262, 196].forEach((f, i) => SFX.tone(f, f * 0.97, 0.35, 'sawtooth', 0.2, i * 0.15));
+  }
+}
+
+// ===== Dibujo =====
+function drawCrab(c, time) {
+  const T = P.types[c.type], r = c.r;
+  ctx.save(); ctx.translate(c.x, c.y);
+  const face = Math.atan2(CY - c.y, CX - c.x);
+  ctx.rotate(c.state === 'fly' ? c.rot : face + Math.PI / 2);
+  const sq = 1 + c.squash * 0.35; ctx.scale(sq, 1 / sq);
+  const col = c.flash > 0 ? PAL.foam : PAL.coral;
+  ctx.strokeStyle = PAL.ink; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  // patas
+  for (let s = -1; s <= 1; s += 2) for (let i = 0; i < 3; i++) {
+    const wig = Math.sin(c.step + i * 2 + (s > 0 ? 1 : 0)) * 4;
+    ctx.beginPath(); ctx.moveTo(s * r * 0.6, (i - 1) * r * 0.4);
+    ctx.lineTo(s * (r + 7), (i - 1) * r * 0.5 + wig); ctx.stroke();
+  }
+  // pinzas
+  for (let s = -1; s <= 1; s += 2) {
+    ctx.beginPath(); ctx.ellipse(s * r * 0.75, -r * 0.95, r * 0.38, r * 0.3, s * 0.5, 0, 6.28);
+    ctx.fillStyle = col; ctx.fill(); ctx.stroke();
+  }
+  // cuerpo
+  ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.78, 0, 0, 6.28); ctx.fillStyle = col; ctx.fill(); ctx.stroke();
+  if (c.type === 'big') { // concha de botella
+    ctx.beginPath(); ctx.ellipse(0, r * 0.25, r * 0.7, r * 0.55, 0, 0, 6.28); ctx.fillStyle = PAL.sea; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = PAL.foam; ctx.globalAlpha = 0.5; ctx.fillRect(-r * 0.15, r * 0.05, r * 0.3, r * 0.5); ctx.globalAlpha = 1;
+  }
+  // ojos con pedúnculo
+  for (let s = -1; s <= 1; s += 2) {
+    ctx.beginPath(); ctx.moveTo(s * r * 0.3, -r * 0.6); ctx.lineTo(s * r * 0.35, -r * 1.05); ctx.stroke();
+    ctx.beginPath(); ctx.arc(s * r * 0.35, -r * 1.1, Math.max(3, r * 0.2), 0, 6.28); ctx.fillStyle = PAL.foam; ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(s * r * 0.35, -r * 1.15, Math.max(1.5, r * 0.09), 0, 6.28); ctx.fillStyle = PAL.ink; ctx.fill();
+    ctx.lineWidth = 3;
+  }
+  if (c.maxHp > 1 && c.hp < c.maxHp) { // grietas
+    ctx.strokeStyle = PAL.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.2); ctx.lineTo(0, r * 0.1); ctx.lineTo(r * 0.25, -r * 0.1); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawAnchor(A) {
+  // estela
+  for (let i = 1; i < A.trail.length; i++) {
+    const [x, y, s] = A.trail[i], a = (1 - i / A.trail.length) * Math.min(1, s / 900) * 0.5;
+    ctx.globalAlpha = a; ctx.fillStyle = PAL.amber;
+    ctx.beginPath(); ctx.arc(x, y, P.anchorR * (1 - i / 14), 0, 6.28); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // cadena: eslabones alternos desde lo alto del faro
+  const x0 = CX, y0 = CY - 70, dx = A.x - x0, dy = A.y - y0, d = Math.hypot(dx, dy), n = Math.max(2, Math.floor(d / 13));
+  const ang = Math.atan2(dy, dx);
+  ctx.strokeStyle = PAL.foam; ctx.lineWidth = 2.5;
+  for (let i = 0; i < n; i++) {
+    const t = i / n, sag = Math.sin(t * Math.PI) * Math.max(0, 40 - Math.hypot(A.vx, A.vy) * 0.04);
+    ctx.save(); ctx.translate(x0 + dx * t, y0 + dy * t + sag); ctx.rotate(ang);
+    ctx.beginPath(); ctx.ellipse(0, 0, 6, i % 2 ? 2 : 4, 0, 0, 6.28); ctx.stroke(); ctx.restore();
+  }
+  // ancla
+  ctx.save(); ctx.translate(A.x, A.y); ctx.rotate(ang - Math.PI / 2);
+  const sp = Math.hypot(A.vx, A.vy), st = 1 + Math.min(0.25, sp / 6000);
+  ctx.scale(1 / st, st);
+  ctx.lineWidth = 5; ctx.strokeStyle = PAL.ink; ctx.lineCap = 'round';
+  const shape = () => {
+    ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(0, 16);
+    ctx.moveTo(-10, -6); ctx.lineTo(10, -6);
+    ctx.moveTo(-15, 6); ctx.quadraticCurveTo(-12, 20, 0, 18); ctx.quadraticCurveTo(12, 20, 15, 6);
+  };
+  shape(); ctx.lineWidth = 9; ctx.stroke(); shape(); ctx.lineWidth = 5; ctx.strokeStyle = sp > P.hitSpeed ? PAL.amber : PAL.foam; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -18, 5, 0, 6.28); ctx.lineWidth = 3; ctx.stroke();
+  ctx.restore();
+}
+
+function render(time) {
+  const k = Math.min(1, G.t / P.dawn), dawn = clamp((G.t - (P.dawn - 15)) / 15, 0, 1);
+  ctx.save();
+  J.camera(ctx, time);
+  // cielo y mar
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, dawn > 0 ? mix(PAL.night, PAL.amber, dawn * 0.7) : PAL.night);
+  g.addColorStop(1, mix(PAL.night, PAL.sea, 0.35 + dawn * 0.3));
+  ctx.fillStyle = g; ctx.fillRect(-40, -40, W + 80, H + 80);
+  for (const s of stars) { ctx.globalAlpha = (0.4 + 0.4 * Math.sin(time * 2 + s[3])) * (1 - dawn); ctx.fillStyle = PAL.foam; ctx.fillRect(s[0], s[1], s[2], s[2]); }
+  ctx.globalAlpha = 1;
+  // olas
+  ctx.strokeStyle = PAL.sea; ctx.lineWidth = 3;
+  for (let row = 0; row < 12; row++) {
+    const y = 30 + row * 46, off = (time * 20 + row * 40) % 80;
+    ctx.globalAlpha = 0.35;
+    for (let x = -80 + off; x < W + 80; x += 80) { ctx.beginPath(); ctx.arc(x, y, 14, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1;
+  // islote
+  ctx.beginPath(); island.forEach(([x, y], i) => i ? ctx.lineTo(x + 0, y + 14) : ctx.moveTo(x, y + 14)); ctx.closePath();
+  ctx.fillStyle = PAL.ink; ctx.fill();
+  ctx.beginPath(); island.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+  ctx.fillStyle = mix(PAL.sea, PAL.night, 0.45); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = PAL.foam; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
+  // haz del faro (rotatorio)
+  const bx = CX, by = CY - 78, ba = G.beam;
+  const bg = ctx.createRadialGradient(bx, by, 10, bx, by, 520);
+  bg.addColorStop(0, 'rgba(255,179,71,0.35)'); bg.addColorStop(1, 'rgba(255,179,71,0)');
+  ctx.fillStyle = bg;
+  for (const off of [0, Math.PI]) { ctx.beginPath(); ctx.moveTo(bx, by); ctx.arc(bx, by, 520, ba + off - 0.22, ba + off + 0.22); ctx.closePath(); ctx.fill(); }
+  // cangrejos detrás / delante del faro
+  for (const c of G.crabs) if (c.y < CY) drawCrab(c, time);
+  drawLighthouse(time);
+  for (const c of G.crabs) if (c.y >= CY) drawCrab(c, time);
+  drawAnchor(G.anchor);
+  J.drawParts(ctx);
+  J.drawTexts(ctx, 'system-ui, sans-serif', PAL.ink);
+  ctx.restore();
+  J.drawFlash(ctx, W, H);
+  drawHud(time, dawn);
+}
+
+function drawLighthouse(time) {
+  const x = CX, y = CY;
+  ctx.save();
+  if (G.hurtT > 0) ctx.translate(Math.sin(time * 80) * 4, 0);
+  ctx.lineWidth = 4; ctx.strokeStyle = PAL.ink;
+  // torre con franjas
+  ctx.beginPath(); ctx.moveTo(x - 26, y + 10); ctx.lineTo(x - 15, y - 62); ctx.lineTo(x + 15, y - 62); ctx.lineTo(x + 26, y + 10); ctx.closePath();
+  ctx.fillStyle = PAL.foam; ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = PAL.coral; for (let i = 0; i < 3; i++) ctx.fillRect(x - 30, y - 50 + i * 22, 60, 10);
+  ctx.restore(); ctx.stroke();
+  // linterna
+  const lamp = clamp(G.hp / P.lighthouseHp, 0.15, 1);
+  const lg = ctx.createRadialGradient(x, y - 78, 2, x, y - 78, 60 * lamp);
+  lg.addColorStop(0, 'rgba(255,179,71,0.9)'); lg.addColorStop(1, 'rgba(255,179,71,0)');
+  ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(x, y - 78, 60, 0, 6.28); ctx.fill();
+  ctx.fillStyle = PAL.amber; ctx.fillRect(x - 12, y - 88, 24, 20); ctx.strokeRect(x - 12, y - 88, 24, 20);
+  ctx.beginPath(); ctx.moveTo(x - 17, y - 88); ctx.lineTo(x, y - 102); ctx.lineTo(x + 17, y - 88); ctx.closePath(); ctx.fillStyle = PAL.coral; ctx.fill(); ctx.stroke();
+  // farera en el balcón
+  ctx.fillStyle = PAL.night; ctx.fillRect(x - 20, y - 66, 40, 5);
+  ctx.beginPath(); ctx.arc(x + 20, y - 74, 6, 0, 6.28); ctx.fillStyle = PAL.foam; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = PAL.amber; ctx.fillRect(x + 15, y - 82, 10, 4);
+  ctx.restore();
+}
+
+function drawHud(time, dawn) {
+  ctx.font = '800 18px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  // vida del faro
+  ctx.fillStyle = PAL.ink; ctx.globalAlpha = 0.6; ctx.fillRect(14, 12, 230, 34); ctx.globalAlpha = 1;
+  ctx.fillStyle = PAL.foam; ctx.fillText('FARO', 24, 29);
+  for (let i = 0; i < P.lighthouseHp; i++) {
+    ctx.fillStyle = i < G.hp ? PAL.amber : 'rgba(244,241,222,0.2)';
+    ctx.fillRect(80 + i * 13, 20, 10, 18);
+  }
+  // tiempo al amanecer
+  const left = Math.max(0, P.dawn - G.t), m = Math.floor(left / 60), s = Math.floor(left % 60);
+  ctx.textAlign = 'center'; ctx.fillStyle = PAL.foam; ctx.font = '800 20px system-ui, sans-serif';
+  ctx.fillText(`☀ Amanecer en ${m}:${String(s).padStart(2, '0')}`, W / 2, 28);
+  ctx.fillStyle = PAL.amber; ctx.fillRect(W / 2 - 120, 44, 240 * Math.min(1, G.t / P.dawn), 4);
+  // puntuación y combo
+  ctx.textAlign = 'right'; ctx.font = '900 24px system-ui, sans-serif'; ctx.fillStyle = PAL.foam;
+  ctx.fillText(G.score.toString(), W - 18, 28);
+  if (G.combo > 1) { ctx.fillStyle = PAL.amber; ctx.font = '900 18px system-ui, sans-serif'; ctx.fillText('x' + G.combo, W - 18, 52); }
+  if (G.waveMsg > 0) { bigText('¡OLEADA!', PAL.coral, 44, H * 0.22); }
+
+  if (G.mode === 'title') overlay('LA FARERA', 'Los cangrejos quieren apagar tu faro. Aguanta hasta el amanecer.',
+    ['🖱️ Mueve el ratón: el ancla te sigue con su cadena', 'Golpea rápido para lanzarlos; los lanzados tumban a otros', 'Lento no hace daño: ¡haz que gire!'], 'Clic para empezar');
+  else if (G.mode === 'win') overlay('¡AMANECE!', `El faro sigue en pie. Puntos: ${G.score}  ·  Récord: ${G.best}`, [`Cangrejos al agua: ${G.kills}`], 'Clic o R para otra noche');
+  else if (G.mode === 'lose') overlay('EL FARO SE APAGÓ', `Puntos: ${G.score}  ·  Récord: ${G.best}`, [`Aguantaste ${Math.floor(G.t)} s de ${P.dawn}`], 'Clic o R para reintentar');
+  // cursor
+  ctx.strokeStyle = PAL.amber; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(G.mouse.x, G.mouse.y, 7, 0, 6.28); ctx.stroke();
+}
+
+function bigText(t, col, size, y) {
+  ctx.textAlign = 'center'; ctx.font = `900 ${size}px system-ui, sans-serif`;
+  ctx.lineWidth = 7; ctx.strokeStyle = PAL.ink; ctx.strokeText(t, W / 2, y); ctx.fillStyle = col; ctx.fillText(t, W / 2, y);
+}
+function overlay(title, sub, lines, cta) {
+  ctx.fillStyle = 'rgba(6,16,31,0.72)'; ctx.fillRect(0, 0, W, H);
+  bigText(title, PAL.amber, 64, H * 0.3);
+  ctx.font = '700 20px system-ui, sans-serif'; ctx.fillStyle = PAL.foam; ctx.fillText(sub, W / 2, H * 0.42);
+  ctx.font = '600 17px system-ui, sans-serif'; ctx.fillStyle = PAL.foam;
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, H * 0.52 + i * 28));
+  ctx.font = '900 22px system-ui, sans-serif'; ctx.fillStyle = PAL.coral;
+  ctx.fillText(cta, W / 2, H * 0.52 + lines.length * 28 + 30);
+}
+function mix(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = Math.round(lerp(pa >> 16, pb >> 16, t)), g = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, t)), bl = Math.round(lerp(pa & 255, pb & 255, t));
+  return `rgb(${r},${g},${bl})`;
+}
+
+// ===== Entrada =====
+function start() {
+  SFX.init();
+  if (G.mode === 'title') { G.mode = 'play'; SFX.tone(440, 880, 0.2, 'triangle', 0.3); }
+  else if ((G.mode === 'win' || G.mode === 'lose') && G.endT <= 0) { const m = G.mouse; newGame(); G.mode = 'play'; G.mouse = m; }
+}
+window.addEventListener('mousemove', e => { if (!window.labPaused) { const p = toLocal(e); G.mouse.x = p.x; G.mouse.y = p.y; } });
+window.addEventListener('mousedown', e => { if (!window.labPaused && !isUi(e) && e.button === 0) start(); });
+window.addEventListener('keydown', e => { if (window.labPaused) return; SFX.init(); if (e.key === 'r' || e.key === 'R') { if (G.mode !== 'title') { const m = G.mouse; newGame(); G.mode = 'play'; G.mouse = m; } } });
+window.LAB_CFG = { id: 'P1', ronda: 1, nombre: 'La Farera', theme: { bg: PAL.night, card: '#10264a', text: PAL.foam, accent: PAL.amber } };
+runLoop(update, render);
+</script>
+<script>
+// ===== Panel de puntuación del laboratorio =====
+// No envía nada a ningún servidor: solo copia un texto al portapapeles.
+(function () {
+  const cfg = window.LAB_CFG;
+  const th = cfg.theme;
+  window.labPaused = false;
+
+  const css = `
+  #labBtn{position:fixed;right:16px;bottom:16px;z-index:50;padding:10px 16px;border-radius:999px;
+    border:2px solid ${th.accent};background:${th.bg};color:${th.text};font:700 15px system-ui,sans-serif;
+    cursor:pointer;box-shadow:0 4px 0 ${th.accent}55;transition:transform .08s}
+  #labBtn:hover{transform:translateY(-2px)} #labBtn:active{transform:translateY(2px) scale(.96)}
+  #labOv{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:#000a}
+  #labOv.on{display:grid}
+  #labCard{width:min(440px,94vw);max-height:94vh;overflow:auto;background:${th.card};color:${th.text};
+    border:3px solid ${th.accent};border-radius:16px;padding:18px 20px;font:15px system-ui,sans-serif;
+    box-shadow:0 10px 0 ${th.accent}44;animation:labPop .18s cubic-bezier(.3,1.6,.6,1)}
+  @keyframes labPop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  #labCard h2{margin:0 0 4px;font-size:20px;color:${th.accent}}
+  #labCard .sub{opacity:.75;margin-bottom:12px;font-size:13px}
+  .labRow{display:grid;grid-template-columns:110px 1fr 28px;align-items:center;gap:8px;margin:6px 0}
+  .labRow input{accent-color:${th.accent};width:100%}
+  .labRow b{text-align:right;color:${th.accent}}
+  .labSeg{display:flex;gap:6px;margin:10px 0}
+  .labSeg button,.labAct button,#labCopy,#labClose{flex:1;padding:9px 6px;border-radius:10px;cursor:pointer;
+    border:2px solid ${th.accent}88;background:transparent;color:${th.text};font:700 14px system-ui,sans-serif}
+  .labSeg button.sel,.labAct button.sel{background:${th.accent};color:${th.bg};border-color:${th.accent}}
+  .labAct{display:flex;gap:6px;margin:10px 0}
+  #labCom{width:100%;box-sizing:border-box;min-height:64px;border-radius:10px;padding:8px;resize:vertical;
+    background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;font:14px system-ui,sans-serif}
+  #labCopy{width:100%;margin-top:10px;background:${th.accent};color:${th.bg};border-color:${th.accent};font-size:16px}
+  #labClose{width:100%;margin-top:6px}
+  #labOut{margin-top:8px;font-size:12px;opacity:.85;word-break:break-word;min-height:1em}
+  #labSel{width:100%;padding:6px;border-radius:8px;background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;margin-bottom:8px}
+  .labLbl{font-weight:700;margin-top:8px}`;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  const btn = document.createElement('button');
+  btn.id = 'labBtn'; btn.type = 'button'; btn.textContent = '📝 Puntuar';
+  document.body.appendChild(btn);
+
+  const KEYS = ['Diversión', 'Juice', 'Controles', 'Visual', 'Setting', 'Originalidad'];
+  const ov = document.createElement('div'); ov.id = 'labOv';
+  const opts = cfg.options || null;
+  ov.innerHTML = `<div id="labCard" role="dialog" aria-label="Puntuar">
+    <h2 id="labTitle"></h2><div class="sub">El panel no envía nada: solo copia el texto para pegarlo en Duet.</div>
+    ${opts ? '<select id="labSel"></select>' : ''}
+    ${KEYS.map((k, i) => `<div class="labRow"><span>${k}</span><input type="range" min="1" max="10" value="5" data-i="${i}"><b>5</b></div>`).join('')}
+    <div class="labLbl">¿Otra partida?</div>
+    <div class="labSeg" id="labAgain"><button type="button" data-v="sí">Sí</button><button type="button" data-v="no">No</button></div>
+    <div class="labLbl">Comentario</div>
+    <textarea id="labCom" placeholder="Qué te gustó, qué cambiarías…"></textarea>
+    <div class="labLbl">Acción</div>
+    <div class="labAct" id="labAct"><button type="button" data-v="mantener">🟢 Mantener</button><button type="button" data-v="archivar">📦 Archivar</button><button type="button" data-v="borrar">🗑️ Borrar</button></div>
+    <button type="button" id="labCopy">Copiar para Duet</button>
+    <button type="button" id="labClose">Volver (P / Esc)</button>
+    <div id="labOut"></div></div>`;
+  document.body.appendChild(ov);
+
+  const $ = s => ov.querySelector(s);
+  const state = { vals: [5, 5, 5, 5, 5, 5], again: null, action: null, cur: opts ? opts[0] : cfg };
+  if (opts) {
+    $('#labSel').innerHTML = opts.map((o, i) => `<option value="${i}">${o.id} · Ronda ${o.ronda} — ${o.nombre}</option>`).join('');
+    $('#labSel').addEventListener('change', e => { state.cur = opts[+e.target.value]; title(); });
+  }
+  function title() { $('#labTitle').textContent = `Puntuar ${state.cur.id} · Ronda ${state.cur.ronda}`; }
+  title();
+
+  ov.querySelectorAll('.labRow input').forEach(inp => inp.addEventListener('input', e => {
+    const i = +e.target.dataset.i; state.vals[i] = +e.target.value;
+    e.target.parentElement.querySelector('b').textContent = e.target.value;
+  }));
+  function seg(id, key) {
+    $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      state[key] = b.dataset.v;
+      $(id).querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    }));
+  }
+  seg('#labAgain', 'again'); seg('#labAct', 'action');
+
+  // Texto con el formato exacto pedido
+  function buildText() {
+    const n = state.cur.id.replace(/^P/i, ''), v = state.vals;
+    const com = ($('#labCom').value || '').replace(/\s+/g, ' ').trim() || '-';
+    return `P${n} R${state.cur.ronda}: Diversión ${v[0]}, Juice ${v[1]}, Controles ${v[2]}, Visual ${v[3]}, ` +
+      `Setting ${v[4]}, Originalidad ${v[5]}, Otra partida: ${state.again}. Comentario: ${com} → ${state.action}`;
+  }
+  window.labBuildText = buildText;
+
+  async function copy() {
+    const out = $('#labOut');
+    if (!state.again || !state.action) { out.textContent = '⚠️ Elige "¿Otra partida?" y una acción.'; return; }
+    const txt = buildText();
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    out.textContent = (ok ? '✅ Copiado. Pégalo en Duet: ' : '⚠️ No pude copiar; selecciónalo a mano: ') + txt;
+    window.labLastCopy = txt;
+    try { localStorage.setItem(`lab-puntuado-${state.cur.id}-R${state.cur.ronda}`, '1'); } catch (e) { /* sin almacenamiento local */ }
+    if (window.onLabCopied) window.onLabCopied(state.cur.id);
+  }
+  $('#labCopy').addEventListener('click', copy);
+
+  function open(o) {
+    if (o && opts) { const i = opts.findIndex(x => x.id === o.id && x.ronda === o.ronda); if (i >= 0) { $('#labSel').value = i; state.cur = opts[i]; title(); } }
+    ov.classList.add('on'); window.labPaused = true;
+    if (window.onLabPause) window.onLabPause(true);
+  }
+  function close() {
+    ov.classList.remove('on'); window.labPaused = false;
+    if (window.onLabPause) window.onLabPause(false);
+  }
+  window.LabPanel = { open, close, isOpen: () => ov.classList.contains('on') };
+  btn.addEventListener('click', e => { e.stopPropagation(); ov.classList.contains('on') ? close() : open(); btn.blur(); });
+  $('#labClose').addEventListener('click', close);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  ['mousedown', 'mouseup', 'click', 'pointerdown'].forEach(t => $('#labCard').addEventListener(t, e => e.stopPropagation()));
+  window.addEventListener('keydown', e => {
+    const typing = e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
+    if (typing && e.key !== 'Escape') { e.stopPropagation(); return; }
+    if (e.key === 'p' || e.key === 'P') { e.preventDefault(); ov.classList.contains('on') ? close() : open(); }
+    else if (e.key === 'Escape' && ov.classList.contains('on')) close();
+  }, true);
+})();
+
+</script>
+</body>
+</html>
