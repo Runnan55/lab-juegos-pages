@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>P4 · Tinta</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000}
+  canvas{display:block}
+  #flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:5}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:system-ui,sans-serif;color:#fff}
+  /* HUD grande y mínimo, con la paleta del juego: papel crema, tinta negra/azul y bermellón */
+  #hud{--u:min(1vw,1.78vh);color:#f3e7cc;font-family:Georgia,'Times New Roman',serif;font-weight:700}
+  #vig{position:fixed;inset:0;pointer-events:none;z-index:4;background:radial-gradient(ellipse at 50% 52%,transparent 60%,rgba(10,6,3,.7) 100%)}
+  .play{transition:opacity .3s} body:not(.ingame) .play{opacity:0}
+  body.boss #ink,body.boss #por,body.boss #say{opacity:0 !important} /* el jefe nunca pasa por detrás de paneles */
+  .pnl{background:#15110d;border:2px solid #4a3a28;border-radius:calc(var(--u)*.8);box-shadow:0 calc(var(--u)*.3) 0 #0008}
+  /* marcador superior */
+  #board{position:absolute;left:50%;top:calc(var(--u)*1);transform:translateX(-50%);display:flex;align-items:center;gap:calc(var(--u)*1.4);padding:calc(var(--u)*.5) calc(var(--u)*1.4)}
+  #board .side{display:flex;flex-direction:column;gap:calc(var(--u)*.35);min-width:calc(var(--u)*13)}
+  #board .row{display:flex;align-items:center;gap:calc(var(--u)*.5);font-size:calc(var(--u)*2.1);line-height:1}
+  #board .ai .row{flex-direction:row-reverse}
+  #board .nm{font:800 calc(var(--u)*1.05) system-ui,sans-serif;letter-spacing:.2em}
+  #board .me .nm{color:#7fa4ff} #board .ai .nm{color:#ff7b5c;text-align:right}
+  #board svg{width:calc(var(--u)*2);height:calc(var(--u)*2);flex:none}
+  .cbar{flex:1;height:calc(var(--u)*.9);background:#2a2118;border-radius:9px;overflow:hidden;min-width:calc(var(--u)*6)}
+  .cbar i{display:block;height:100%;width:100%;transition:width .15s}
+  .me .cbar i{background:#3d6be0} .ai .cbar i{background:#d8432a;margin-left:auto}
+  #meN{color:#cfdcff} #aiN{color:#ffd2c4}
+  #mid{text-align:center;min-width:calc(var(--u)*12)}
+  #seals{display:flex;gap:calc(var(--u)*.6);justify-content:center}
+  #seals i{display:block;width:calc(var(--u)*2.4);height:calc(var(--u)*2.4);border:2px solid #8a7a62;border-radius:calc(var(--u)*.3);background:#efe2c2;transition:background .2s,transform .2s;box-sizing:border-box}
+  #seals i.p{background:#2c4fb0;border-color:#9fb8ff} #seals i.a{background:#c8341c;border-color:#ffb19c}
+  #seals i.pop{animation:pop .3s ease-out}
+  @keyframes pop{from{transform:scale(1.7)}to{transform:scale(1)}}
+  #time{font-size:calc(var(--u)*2.6);line-height:1.05;margin-top:calc(var(--u)*.2)}
+  #time.low{color:#ff7b5c;animation:blink .5s steps(2) infinite}
+  #pips{display:flex;gap:calc(var(--u)*.45);justify-content:center;margin-top:calc(var(--u)*.2)}
+  #pips i{width:calc(var(--u)*.9);height:calc(var(--u)*.9);border-radius:50%;border:2px solid #8a7a62;display:block}
+  #pips i.cur{border-color:#f3e7cc} #pips i.w{background:#3d6be0;border-color:#3d6be0} #pips i.l{background:#d8432a;border-color:#d8432a}
+  /* tintero */
+  #ink{position:absolute;left:calc(var(--u)*1.2);top:calc(var(--u)*1);padding:calc(var(--u)*.6) calc(var(--u)*1);width:calc(var(--u)*17)}
+  #ink .nm{font:800 calc(var(--u)*1.05) system-ui,sans-serif;letter-spacing:.22em;color:#cfdcff;display:flex;justify-content:space-between}
+  #ink .bar{margin-top:calc(var(--u)*.4);height:calc(var(--u)*1.5);background:#2a2118;border-radius:calc(var(--u)*.3);overflow:hidden;position:relative}
+  #ink .bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#0d1730,#2d4fa8 70%,#4b74e8);transition:width .08s}
+  #ink .bar b{position:absolute;left:0;top:0;bottom:0;background:#ffffff40;transition:width .08s}
+  #ink.low .bar{animation:lowk .4s steps(2) infinite}
+  @keyframes lowk{50%{background:#5a1a10}}
+  /* retrato del rival */
+  #por{position:absolute;right:calc(var(--u)*1.2);top:calc(var(--u)*1);width:calc(var(--u)*13);height:calc(var(--u)*13);overflow:hidden;border-color:#d8432a}
+  #por svg{width:100%;height:100%;display:block}
+  #por .nm{position:absolute;left:0;right:0;bottom:0;text-align:center;font:800 calc(var(--u)*.95) system-ui,sans-serif;letter-spacing:.12em;background:#d8432a;color:#1a0704;padding:calc(var(--u)*.2) 0}
+  #por .a{display:none} #por.ap .a{display:inline} #por.ap .m{display:none}
+  #por .lid{transition:transform .15s;transform-box:fill-box;transform-origin:50% 0}
+  #por[data-f=think] .lid{transform:scaleY(.6)} #por[data-f=laugh] .lid{transform:scaleY(.75)} #por[data-f=sad] .lid{transform:scaleY(.5)}
+  #por .brow{transition:transform .15s;transform-box:fill-box;transform-origin:50% 50%}
+  #por[data-f=angry] .bl{transform:rotate(16deg) translateY(1.5px)} #por[data-f=angry] .br{transform:rotate(-16deg) translateY(1.5px)}
+  #por[data-f=sad] .bl{transform:rotate(-14deg)} #por[data-f=sad] .br{transform:rotate(14deg)}
+  #por .mo{display:none} #por[data-f=laugh] .mo,#por[data-f=angry] .mo{display:inline}
+  #por .brush{transition:transform .2s;transform-box:fill-box;transform-origin:20% 90%}
+  #por[data-f=think] .brush{transform:rotate(-18deg)} #por[data-f=laugh] .brush{transform:rotate(12deg)}
+  #por.shake{animation:pshake .3s}
+  @keyframes pshake{25%{transform:translate(-3px,1px)}50%{transform:translate(3px,-1px)}75%{transform:translate(-2px,0)}}
+  #say{position:absolute;right:calc(var(--u)*1.2);top:calc(var(--u)*15);max-width:calc(var(--u)*24);background:#1d0b07;border:2px solid #d8432a;
+    border-radius:calc(var(--u)*.8);padding:calc(var(--u)*.5) calc(var(--u)*1);font:italic 700 calc(var(--u)*1.35)/1.3 Georgia,serif;color:#ffe6d8;opacity:0;transition:opacity .2s}
+  #say.on{opacity:1}
+  /* cartel (franja superior) */
+  #big{position:absolute;left:50%;top:calc(var(--u)*8.6);transform:translateX(-50%) scale(.9);max-width:46vw;text-align:center;opacity:0;transition:opacity .15s,transform .22s cubic-bezier(.3,1.7,.5,1);
+    background:#15110dee;border-top:3px solid #3d6be0;padding:calc(var(--u)*.4) calc(var(--u)*2.2);border-radius:calc(var(--u)*.6)}
+  #big.on{opacity:1;transform:translateX(-50%) scale(1)}
+  #big .t{font-size:calc(var(--u)*2.5);letter-spacing:.1em;color:#f3e7cc;white-space:nowrap}
+  #big .s{font:800 calc(var(--u)*1.1) system-ui,sans-serif;letter-spacing:.12em;color:#9fb8ff;margin-top:.15em;white-space:nowrap}
+  #big.red{border-color:#d8432a} #big.red .s{color:#ff9b82}
+  #big.gold{border-color:#e6b04a} #big.gold .t{color:#ffe7b0} #big.gold .s{color:#e6b04a}
+  /* textos flotantes */
+  #floats{position:absolute;inset:0;overflow:hidden}
+  .ft{position:absolute;left:0;top:0;white-space:nowrap;letter-spacing:.04em;font:900 calc(var(--u)*1.7) Georgia,serif;text-shadow:0 0 3px #000,0 2px 0 #000;will-change:transform}
+  #bn{position:absolute;left:0;top:0;font:900 calc(var(--u)*1.9) Georgia,serif;color:#fff;background:#0f1a3a;border:2px solid #7fa4ff;border-radius:calc(var(--u)*.5);padding:0 calc(var(--u)*.5);display:none;white-space:nowrap}
+  #bn small{font:800 calc(var(--u)*1) system-ui,sans-serif;color:#9fb8ff;margin-left:.3em}
+  /* tutorial y ayuda */
+  #tut{position:absolute;left:50%;bottom:calc(var(--u)*2.2);transform:translateX(-50%);max-width:46vw;padding:calc(var(--u)*.7) calc(var(--u)*1.6);background:#15110d;
+    border:2px solid #3d6be0;border-radius:calc(var(--u)*.8);font:800 calc(var(--u)*1.5) system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .2s}
+  #tut.on{opacity:1}
+  #tut .k{display:inline-block;padding:0 .4em;border:2px solid #7fa4ff;border-radius:.3em;color:#9fb8ff;margin:0 .15em}
+  #tut .bar{height:3px;background:#2a2118;margin-top:.45em;border-radius:9px;overflow:hidden} #tut .bar i{display:block;height:100%;background:#7fa4ff;width:0}
+  #tut .sk{font-size:.7em;color:#b9a888;margin-left:.6em}
+  #help{position:absolute;left:calc(var(--u)*1.2);bottom:calc(var(--u)*1.4);max-width:24vw;background:#15110d;border-left:3px solid #3d6be0;
+    padding:calc(var(--u)*.55) calc(var(--u)*1);font:700 calc(var(--u)*1.1)/1.55 system-ui,sans-serif;transition:opacity .5s}
+  #help b{color:#9fb8ff} #help.off{opacity:0}
+  /* título */
+  #title{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding-left:calc(var(--u)*6);
+    background:linear-gradient(90deg,rgba(12,8,5,.95),rgba(12,8,5,.78) 42%,transparent 68%);transition:opacity .35s}
+  #title.off,#end.off{opacity:0}
+  #title .tag{font:800 calc(var(--u)*1.25) system-ui,sans-serif;letter-spacing:.45em;color:#ff7b5c}
+  #title h1{position:relative;margin:calc(var(--u)*.2) 0 0;font-size:calc(var(--u)*14);letter-spacing:.08em;line-height:1;color:#f3e7cc;text-shadow:0 calc(var(--u)*.5) 0 #000}
+  #title h1 svg{position:absolute;left:-.1em;bottom:-.08em;width:4.2em;height:.42em;z-index:-1}
+  #title .seal{display:inline-block;vertical-align:middle;margin-left:.2em;width:.32em;height:.32em;background:#c8341c;border-radius:.06em;transform:rotate(6deg);box-shadow:inset 0 0 0 .05em #efe2c2,inset 0 0 0 .08em #c8341c}
+  #title .pitch{margin-top:calc(var(--u)*1.3);font:700 calc(var(--u)*1.75)/1.45 Georgia,serif;color:#f3e7cc;max-width:calc(var(--u)*56)}
+  #title .pitch b{color:#9fb8ff} #title .pitch em{color:#ff7b5c;font-style:normal}
+  #title .ctl{margin-top:calc(var(--u)*1.4);display:grid;grid-template-columns:auto auto;gap:calc(var(--u)*.35) calc(var(--u)*1.6);font:700 calc(var(--u)*1.3) system-ui,sans-serif;
+    background:#15110d;max-width:calc(var(--u)*60);padding:calc(var(--u)*1) calc(var(--u)*1.8);border-top:3px solid #3d6be0}
+  #title .ctl b{color:#9fb8ff;text-align:right}
+  #title .go{margin-top:calc(var(--u)*1.8);font:900 calc(var(--u)*2.3) system-ui,sans-serif;letter-spacing:.22em;color:#ff9b82;animation:blink 1.1s steps(2) infinite}
+  @keyframes blink{50%{opacity:.3}}
+  /* entre batallas y fin */
+  #end{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,6,3,.5);transition:opacity .4s}
+  #end .card{text-align:center;background:#15110d;border:2px solid #3d6be0;border-radius:calc(var(--u)*1.1);padding:calc(var(--u)*2) calc(var(--u)*4.2);box-shadow:0 calc(var(--u)*.6) 0 #000a}
+  #end.lose .card{border-color:#d8432a}
+  #end h2{margin:0;font-size:calc(var(--u)*5);letter-spacing:.06em;color:#f3e7cc}
+  #end .sub{font:700 calc(var(--u)*1.5) system-ui,sans-serif;color:#c9b99a;margin-top:calc(var(--u)*.4)}
+  #end table{margin:calc(var(--u)*1.2) auto 0;border-collapse:collapse;font:800 calc(var(--u)*1.5) system-ui,sans-serif}
+  #end td,#end th{padding:calc(var(--u)*.3) calc(var(--u)*1.2);text-align:center}
+  #end th{color:#9fb8ff;font-size:.8em;letter-spacing:.14em} #end td.w{color:#7fa4ff} #end td.l{color:#ff7b5c} #end td.n{color:#e6b04a}
+  #end .r{margin-top:calc(var(--u)*1.6);font:900 calc(var(--u)*2) system-ui,sans-serif;letter-spacing:.2em;color:#ff9b82;animation:blink 1.1s steps(2) infinite}
+  #end .r2{margin-top:calc(var(--u)*.5);font:700 calc(var(--u)*1.3) system-ui,sans-serif;color:#c9b99a}
+  #labBtn{background:#15110d !important;color:#f3e7cc !important;border-color:#d8432a !important}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="vig"></div>
+<div id="flash"></div>
+<div id="hud">
+  <div id="floats"></div>
+  <div id="bn"></div>
+  <div id="ink" class="pnl play"><div class="nm"><span>TINTA</span><span id="inkN">100</span></div><div class="bar"><b id="inkB"></b><i id="inkI"></i></div></div>
+  <div id="board" class="pnl play">
+    <div class="side me"><div class="nm">TU EJÉRCITO</div><div class="row">
+      <svg viewBox="0 0 20 20"><path d="M1 9 L10 3 L19 9 Z" fill="#4f7fe0"/><rect x="8" y="9" width="4" height="9" fill="#1a2a52"/></svg>
+      <span id="meN">0</span><span class="cbar"><i id="meC"></i></span></div></div>
+    <div id="mid"><div id="seals"><i></i><i></i><i></i></div><div id="time">70</div><div id="pips"><i></i><i></i><i></i></div></div>
+    <div class="side ai"><div class="nm" id="aiNm">RIVAL</div><div class="row">
+      <svg viewBox="0 0 20 20"><path d="M1 9 L10 3 L19 9 Z" fill="#3a0a06"/><rect x="8" y="9" width="4" height="9" fill="#c8341c"/></svg>
+      <span id="aiN">0</span><span class="cbar"><i id="aiC"></i></span></div></div>
+  </div>
+  <div id="por" class="pnl play" data-f="idle">
+    <svg viewBox="0 0 100 100">
+      <defs><radialGradient id="pg" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#efe2c2"/><stop offset="1" stop-color="#b79f74"/></radialGradient></defs>
+      <rect width="100" height="100" fill="url(#pg)"/>
+      <path d="M0 78 Q20 64 34 72 Q50 60 66 70 Q82 60 100 72 L100 100 L0 100Z" fill="#8e8270" opacity=".35"/>
+      <path d="M22 100 Q24 76 50 72 Q76 76 78 100Z" fill="#2a1a12"/>
+      <path d="M42 74 L50 92 L58 74Z" fill="#c8341c"/>
+      <ellipse cx="50" cy="50" rx="17" ry="21" fill="#e9cfa4"/>
+      <g class="m"><path d="M36 60 Q38 92 50 98 Q62 92 64 60 Q57 68 50 68 Q43 68 36 60Z" fill="#f4f0e6" stroke="#6b6458" stroke-width=".8"/>
+        <path d="M40 59 Q45 55 50 58 Q55 55 60 59 Q55 61 50 60 Q45 61 40 59Z" fill="#ddd6c8"/></g>
+      <g class="a"><circle cx="50" cy="25" r="6" fill="#1a1210"/><path d="M33 42 Q50 26 67 42 L66 36 Q50 22 34 36Z" fill="#1a1210"/></g>
+      <g class="m"><ellipse cx="50" cy="31" rx="40" ry="6.5" fill="#1a1210"/><path d="M36 30 L38 12 Q50 6 62 12 L64 30Z" fill="#241815"/><rect x="36" y="25" width="28" height="3" fill="#c8341c"/></g>
+      <ellipse cx="42" cy="49" rx="4" ry="2.6" fill="#1a1210"/><ellipse cx="58" cy="49" rx="4" ry="2.6" fill="#1a1210"/>
+      <circle cx="43" cy="48.5" r="1" fill="#fff"/><circle cx="59" cy="48.5" r="1" fill="#fff"/>
+      <rect class="lid" x="37" y="45" width="10" height="7" fill="#e3c597"/><rect class="lid" x="53" y="45" width="10" height="7" fill="#e3c597"/>
+      <path class="brow bl" d="M36 43 L47 42 L47 44.5 L36 45.5Z" fill="#3a2a20"/><path class="brow br" d="M64 43 L53 42 L53 44.5 L64 45.5Z" fill="#3a2a20"/>
+      <path d="M45 62 Q50 64 55 62" stroke="#5a2a1a" stroke-width="1.6" fill="none"/>
+      <ellipse class="mo" cx="50" cy="63" rx="4" ry="3" fill="#5a1a10"/>
+      <g class="brush"><rect x="70" y="56" width="3.2" height="34" rx="1.5" fill="#c9a86a" transform="rotate(28 72 72)"/><path d="M80 52 Q86 44 84 38 Q78 44 77 50Z" fill="#c8341c" transform="rotate(28 72 72)"/></g>
+    </svg>
+    <div class="nm" id="porNm">MAESTRO CALÍGRAFO</div>
+  </div>
+  <div id="say" class="play"></div>
+  <div id="big"><div class="t" id="bigT"></div><div class="s" id="bigS"></div></div>
+  <div id="tut"><span id="tutT"></span><div class="bar"><i id="tutB"></i></div></div>
+  <div id="help" class="play off"><b>Arrastra</b> desde tus soldados: te siguen<br><b>Lento</b> = trazo grueso = más tropas<br><b>Círculo cerrado</b> defiende · <b>Clic der.</b> retirada<br><b>R</b> reinicia · <b>P</b> puntuar</div>
+  <div id="title">
+    <div class="tag">ESTRATEGIA A PINCEL · TÚ CONTRA EL MAESTRO</div>
+    <h1>TINTA<span class="seal"></span><svg viewBox="0 0 420 42" preserveAspectRatio="none"><path d="M4 26 Q60 8 140 18 T300 16 Q370 12 416 22 L414 30 Q350 26 290 30 T130 32 Q60 36 6 34Z" fill="#2c4fb0" opacity=".85"/></svg></h1>
+    <div class="pitch">Sobre el pergamino, tus <b>soldados de tinta</b> siguen los trazos que pintas con el pincel. Enfrente, el <em>Maestro Calígrafo</em> pinta sus propias órdenes en tiempo real. La tinta se gasta y se seca: conquista <b>2 de 3 sellos</b> antes de que acabe el tiempo.</div>
+    <div class="ctl">
+      <b>Arrastrar</b><span>pinta una orden: los soldados más cercanos al inicio la siguen</span>
+      <b>Lento / rápido</b><span>trazo grueso = más tropas (y más tinta) · fino = pocas</span>
+      <b>Círculo cerrado</b><span>defienden esa zona (y los protege del dragón)</span>
+      <b>Clic derecho</b><span>retirada de las tropas bajo el pincel</span>
+      <b>R · P</b><span>reinicia · puntuar</span>
+    </div>
+    <div class="go">Clic o ESPACIO para empezar</div>
+  </div>
+  <div id="end" class="off" style="display:none"><div class="card">
+    <h2 id="endT"></h2><div class="sub" id="endSub"></div><table id="endTab"></table><div class="r" id="endR"></div><div class="r2" id="endR2"></div>
+  </div></div>
+</div>
+<script>
+// ===== Núcleo 3D del laboratorio (ronda 2): juice + sonido + bucle. Todo local, sin servidores =====
+// J: estado de juice independiente del render. El juego aplica J.shakeOffset() a la cámara.
+const J = {
+  trauma: 0, shakeMax: 0.6, hitstop: 0, slowT: 0, slowScale: 0.3, flashT: 0, flashMax: 0, dirX: 0, dirY: 0, time: 0,
+  shake(t, dx = 0, dy = 0) { this.trauma = Math.min(1, this.trauma + t); const l = Math.hypot(dx, dy) || 1; this.dirX = dx / l; this.dirY = dy / l; },
+  stop(ms) { this.hitstop = Math.max(this.hitstop, ms / 1000); },
+  slow(ms, scale = 0.3) { this.slowT = Math.max(this.slowT, ms / 1000); this.slowScale = scale; },
+  // destello de pantalla completa: usa el div #flash (color CSS)
+  flash(ms, color = '#fff', alpha = 0.55) {
+    this.flashT = this.flashMax = ms / 1000;
+    const f = document.getElementById('flash'); if (f) { f.style.background = color; f.dataset.a = alpha; }
+  },
+  update(dt) {
+    this.time += dt;
+    this.trauma = Math.max(0, this.trauma - dt * 1.4);
+    this.slowT = Math.max(0, this.slowT - dt);
+    this.flashT = Math.max(0, this.flashT - dt);
+    const f = document.getElementById('flash');
+    if (f) f.style.opacity = this.flashMax > 0 ? (this.flashT / this.flashMax) * (+f.dataset.a || 0.5) : 0;
+  },
+  // desplazamiento de cámara (unidades del mundo) para aplicar tras colocar la cámara
+  shakeOffset() {
+    const k = this.trauma * this.trauma * this.shakeMax, t = this.time;
+    if (k < 1e-4) return { x: 0, y: 0, z: 0, roll: 0 };
+    return {
+      x: (Math.sin(t * 91.7) + Math.sin(t * 37.3) * 0.5) * k * 0.6 + this.dirX * k * 0.5,
+      y: (Math.cos(t * 83.1) + Math.cos(t * 41.9) * 0.5) * k * 0.6 + this.dirY * k * 0.5,
+      z: Math.sin(t * 61.3) * k * 0.3, roll: Math.sin(t * 53) * k * 0.05
+    };
+  }
+};
+
+// ===== Sonido sintetizado (WebAudio). Se activa con el primer clic o tecla =====
+const SFX = {
+  ctx: null, master: null, muted: false,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain(); this.master.gain.value = 0.35;
+    this.master.connect(this.ctx.destination);
+  },
+  // tono con deslizamiento de frecuencia
+  tone(f0, f1, dur, type = 'sine', vol = 0.5, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  },
+  // ruido filtrado (golpes, salpicaduras, viento)
+  noise(dur, vol = 0.4, freq = 1200, type = 'lowpass', delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay, n = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+    s.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = vol;
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t);
+  },
+  // variación de tono aleatoria ±10 %
+  vary(f) { return f * (0.9 + Math.random() * 0.2); }
+};
+
+// Variante para música/ambiente: nota con envolvente suave
+SFX.pad = function (f, dur, vol = 0.08, type = 'triangle', delay = 0) {
+  if (!this.ctx || this.muted) return;
+  const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+};
+window.addEventListener('pointerdown', () => SFX.init(), true);
+window.addEventListener('keydown', () => SFX.init(), true);
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt)); // suavizado independiente de los FPS
+
+// Bucle principal: respeta la pausa del panel, el hit stop y la cámara lenta.
+// update(dt) = lógica; render(dt, rawDt) = dibujo (sigue durante el hit stop para que se vea el impacto).
+function runLoop(update, render) {
+  let last = performance.now();
+  function frame(now) {
+    const raw = Math.min(0.05, (now - last) / 1000); last = now;
+    let dt = 0;
+    if (!window.labPaused) {
+      J.update(raw);
+      if (J.hitstop > 0) J.hitstop -= raw;
+      else { dt = J.slowT > 0 ? raw * J.slowScale : raw; update(dt); }
+    }
+    render(dt, raw);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ¿El evento viene del panel de puntuación?
+const isUi = e => !!(e.target && e.target.closest && e.target.closest('#labBtn,#labOv'));
+
+// ===== Diagnóstico (solo con ?debug en la URL): errores, WebGL y FPS en pantalla =====
+(function () {
+  if (!/[?&]debug/.test(location.search)) return;
+  const box = document.createElement('pre');
+  box.id = 'labDebug';
+  box.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99;max-width:60vw;max-height:60vh;overflow:auto;margin:0;padding:6px 8px;background:#000c;color:#7f7;font:11px/1.3 monospace;white-space:pre-wrap;pointer-events:none';
+  const lines = []; const log = s => { lines.push(String(s).slice(0, 400)); if (lines.length > 30) lines.shift(); };
+  window.addEventListener('error', e => log('ERR ' + (e.message || (e.target && (e.target.src || e.target.href)) || e)), true);
+  window.addEventListener('unhandledrejection', e => log('REJ ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+  const ce = console.error.bind(console), cw = console.warn.bind(console);
+  console.error = (...a) => { log('cerr ' + a.join(' ')); ce(...a); };
+  console.warn = (...a) => { log('cwarn ' + a.join(' ')); cw(...a); };
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    log('webgl2: ' + (gl ? 'sí' : 'NO') + (ext ? ' · ' + gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''));
+  } catch (e) { log('webgl err ' + e); }
+  let frames = 0, last = performance.now(), fps = 0;
+  (function tick(now) { frames++; if (now - last > 1000) { fps = frames; frames = 0; last = now; }
+    const L = window.__lab, G = L && (() => { try { return L.G; } catch (e) { return null; } })();
+    box.textContent = `FPS ${fps} · lab ${L ? 'ok' : 'NO'} · ready ${L && L.ready} · modo ${G && (G.mode || G.state)}\n` + lines.join('\n');
+    requestAnimationFrame(tick); })(performance.now());
+  const add = () => document.body ? document.body.appendChild(box) : setTimeout(add, 50); add();
+})();
+
+// Config del panel de puntuación (paleta del juego)
+window.LAB_CFG = { id: 'P4', ronda: 'B6', nombre: 'Tinta', innovacion: true, theme: { bg: '#15110d', card: '#211a13', text: '#f3e7cc', accent: '#d8432a' } };
+</script>
+<script>
+// ===== Panel de puntuación del laboratorio =====
+// No envía nada a ningún servidor: solo copia un texto al portapapeles.
+(function () {
+  const cfg = window.LAB_CFG;
+  const th = cfg.theme;
+  window.labPaused = false;
+
+  const css = `
+  #labBtn{position:fixed;right:16px;bottom:16px;z-index:50;padding:10px 16px;border-radius:999px;
+    border:2px solid ${th.accent};background:${th.bg};color:${th.text};font:700 15px system-ui,sans-serif;
+    cursor:pointer;box-shadow:0 4px 0 ${th.accent}55;transition:transform .08s}
+  #labBtn:hover{transform:translateY(-2px)} #labBtn:active{transform:translateY(2px) scale(.96)}
+  #labOv{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:#000a}
+  #labOv.on{display:grid}
+  #labCard{width:min(440px,94vw);max-height:94vh;overflow:auto;background:${th.card};color:${th.text};
+    border:3px solid ${th.accent};border-radius:16px;padding:18px 20px;font:15px system-ui,sans-serif;
+    box-shadow:0 10px 0 ${th.accent}44;animation:labPop .18s cubic-bezier(.3,1.6,.6,1)}
+  @keyframes labPop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  #labCard h2{margin:0 0 4px;font-size:20px;color:${th.accent}}
+  #labCard .sub{opacity:.75;margin-bottom:12px;font-size:13px}
+  .labRow{display:grid;grid-template-columns:110px 1fr 28px;align-items:center;gap:8px;margin:6px 0}
+  .labRow input{accent-color:${th.accent};width:100%}
+  .labRow b{text-align:right;color:${th.accent}}
+  .labSeg{display:flex;gap:6px;margin:10px 0}
+  .labSeg button,.labAct button,#labCopy,#labClose{flex:1;padding:9px 6px;border-radius:10px;cursor:pointer;
+    border:2px solid ${th.accent}88;background:transparent;color:${th.text};font:700 14px system-ui,sans-serif}
+  .labSeg button.sel,.labAct button.sel{background:${th.accent};color:${th.bg};border-color:${th.accent}}
+  .labAct{display:flex;gap:6px;margin:10px 0}
+  #labCom{width:100%;box-sizing:border-box;min-height:64px;border-radius:10px;padding:8px;resize:vertical;
+    background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;font:14px system-ui,sans-serif}
+  #labCopy{width:100%;margin-top:10px;background:${th.accent};color:${th.bg};border-color:${th.accent};font-size:16px}
+  #labClose{width:100%;margin-top:6px}
+  #labOut{margin-top:8px;font-size:12px;opacity:.85;word-break:break-word;min-height:1em}
+  #labSel{width:100%;padding:6px;border-radius:8px;background:${th.bg};color:${th.text};border:2px solid ${th.accent}66;margin-bottom:8px}
+  .labLbl{font-weight:700;margin-top:8px}`;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  const btn = document.createElement('button');
+  btn.id = 'labBtn'; btn.type = 'button'; btn.textContent = '📝 Puntuar';
+  document.body.appendChild(btn);
+
+  const KEYS = ['Diversión', 'Juice', 'Controles', 'Visual', 'Setting', 'Originalidad'];
+  const ov = document.createElement('div'); ov.id = 'labOv';
+  const opts = cfg.options || null;
+  ov.innerHTML = `<div id="labCard" role="dialog" aria-label="Puntuar">
+    <h2 id="labTitle"></h2><div class="sub">El panel no envía nada: solo copia el texto para pegarlo en Duet.</div>
+    ${opts ? '<select id="labSel"></select>' : ''}
+    ${KEYS.map((k, i) => `<div class="labRow"><span>${k}</span><input type="range" min="1" max="10" value="5" data-i="${i}"><b>5</b></div>`).join('')}
+    <div class="labLbl">¿Otra partida?</div>
+    <div class="labSeg" id="labAgain"><button type="button" data-v="sí">Sí</button><button type="button" data-v="no">No</button></div>
+    <div class="labLbl">Comentario</div>
+    <textarea id="labCom" placeholder="Qué te gustó, qué cambiarías…"></textarea>
+    <div class="labLbl">Acción</div>
+    <div class="labAct" id="labAct"><button type="button" data-v="mantener">🟢 Mantener</button><button type="button" data-v="archivar">📦 Archivar</button><button type="button" data-v="borrar">🗑️ Borrar</button></div>
+    <button type="button" id="labCopy">Copiar para Duet</button>
+    <button type="button" id="labClose">Volver (P / Esc)</button>
+    <div id="labOut"></div></div>`;
+  document.body.appendChild(ov);
+
+  const $ = s => ov.querySelector(s);
+  const state = { vals: [5, 5, 5, 5, 5, 5], again: null, action: null, cur: opts ? opts[0] : cfg };
+  if (opts) {
+    $('#labSel').innerHTML = opts.map((o, i) => `<option value="${i}">${o.id} · Ronda ${o.ronda} — ${o.nombre}</option>`).join('');
+    $('#labSel').addEventListener('change', e => { state.cur = opts[+e.target.value]; title(); });
+  }
+  function title() { $('#labTitle').textContent = `Puntuar ${state.cur.id} · Ronda ${state.cur.ronda}`; }
+  title();
+
+  ov.querySelectorAll('.labRow input').forEach(inp => inp.addEventListener('input', e => {
+    const i = +e.target.dataset.i; state.vals[i] = +e.target.value;
+    e.target.parentElement.querySelector('b').textContent = e.target.value;
+  }));
+  function seg(id, key) {
+    $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      state[key] = b.dataset.v;
+      $(id).querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    }));
+  }
+  seg('#labAgain', 'again'); seg('#labAct', 'action');
+
+  // Texto con el formato exacto pedido
+  function buildText() {
+    const n = state.cur.id.replace(/^P/i, ''), v = state.vals;
+    const com = ($('#labCom').value || '').replace(/\s+/g, ' ').trim() || '-';
+    return `P${n} R${state.cur.ronda}: Diversión ${v[0]}, Juice ${v[1]}, Controles ${v[2]}, Visual ${v[3]}, ` +
+      `Setting ${v[4]}, Originalidad ${v[5]}, Otra partida: ${state.again}. Comentario: ${com} → ${state.action}`;
+  }
+  window.labBuildText = buildText;
+
+  async function copy() {
+    const out = $('#labOut');
+    if (!state.again || !state.action) { out.textContent = '⚠️ Elige "¿Otra partida?" y una acción.'; return; }
+    const txt = buildText();
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    out.textContent = (ok ? '✅ Copiado. Pégalo en Duet: ' : '⚠️ No pude copiar; selecciónalo a mano: ') + txt;
+    window.labLastCopy = txt;
+    try { localStorage.setItem(`lab-puntuado-${state.cur.id}-R${state.cur.ronda}`, '1'); } catch (e) { /* sin almacenamiento local */ }
+    if (window.onLabCopied) window.onLabCopied(state.cur.id);
+  }
+  $('#labCopy').addEventListener('click', copy);
+
+  function open(o) {
+    if (o && opts) { const i = opts.findIndex(x => x.id === o.id && x.ronda === o.ronda); if (i >= 0) { $('#labSel').value = i; state.cur = opts[i]; title(); } }
+    ov.classList.add('on'); window.labPaused = true;
+    if (window.onLabPause) window.onLabPause(true);
+  }
+  function close() {
+    ov.classList.remove('on'); window.labPaused = false;
+    if (window.onLabPause) window.onLabPause(false);
+  }
+  window.LabPanel = { open, close, isOpen: () => ov.classList.contains('on') };
+  btn.addEventListener('click', e => { e.stopPropagation(); ov.classList.contains('on') ? close() : open(); btn.blur(); });
+  $('#labClose').addEventListener('click', close);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  ['mousedown', 'mouseup', 'click', 'pointerdown'].forEach(t => $('#labCard').addEventListener(t, e => e.stopPropagation()));
+  window.addEventListener('keydown', e => {
+    const typing = e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
+    if (typing && e.key !== 'Escape') { e.stopPropagation(); return; }
+    if (e.key === 'p' || e.key === 'P') { e.preventDefault(); ov.classList.contains('on') ? close() : open(); }
+    else if (e.key === 'Escape' && ov.classList.contains('on')) close();
+  }, true);
+})();
+
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+window.__lab = window.__lab || {}; window.__lab.errors = [];
+window.addEventListener('error', e => window.__lab.errors.push(String(e.message || e)));
+window.addEventListener('unhandledrejection', e => window.__lab.errors.push('rej ' + String(e.reason && (e.reason.message || e.reason))));
+
+// ================= Parámetros de ajuste =================
+const P = {
+  bx: 19.2, bz: 10.5,                 // límites jugables del pergamino
+  speed: 3.5, riverSlow: 0.6, atkR: 0.95, atkCd: 0.75, aggro: 2.6, sep: 0.62,
+  hp: 3, campHp: 40, campR: 2.4,
+  inkMax: 100, inkRegen: 5.5, inkK: 0.9, ptStep: 0.3,
+  wMin: 0.28, wMax: 1.05, spdThin: 30, spdThick: 6,   // grosor según velocidad del ratón (u/s)
+  folMin: 4, folMax: 18, pickR: 5.5, retreatR: 3.2,
+  dry: 4.0, sealR: 1.9, capTime: 2.4,
+  battleTime: 62,
+  player: { troops: 18, reinf: 4.2, cap: 45, hp: 3 },
+  // rivales: aprendiz, maestro, jefe con dragón
+  ai: [
+    { name: 'APRENDIZ KŌ', title: 'EL APRENDIZ', ap: true, think: 3.8, drawSpd: 8, react: 0.6, err: 0.4, feint: 0, flank: 0.1, circle: 0.1, retreat: 0.2, raid: 0,
+      troops: 12, reinf: 6.5, cap: 30, hp: 2.5, dmg: 0.8, spd: 0.95, inkRegen: 5, dragon: false },
+    { name: 'MAESTRO CALÍGRAFO', title: 'EL MAESTRO', ap: false, think: 2.2, drawSpd: 11, react: 0.45, err: 0.12, feint: 0.3, flank: 0.35, circle: 0.35, retreat: 0.5, raid: 0.25,
+      troops: 18, reinf: 4.0, cap: 42, hp: 3, dmg: 1.1, spd: 1, inkRegen: 8, dragon: false },
+    { name: 'MAESTRO CALÍGRAFO', title: 'EL DRAGÓN DE TINTA', ap: false, think: 2.2, drawSpd: 12, react: 0.4, err: 0.08, feint: 0.35, flank: 0.4, circle: 0.4, retreat: 0.6, raid: 0.3,
+      troops: 16, reinf: 5.0, cap: 40, hp: 3, dmg: 1.0, spd: 1.0, inkRegen: 8, dragon: true, dragonEvery: 19, dragonFirst: 9 }
+  ],
+  dragonSpeed: 9, dragonR: 1.3,
+  bots: { good: { think: 1.5, err: 0.1, dodge: 0.9, circle: 0.35, raid: 0.3 }, mid: { think: 2.6, err: 0.3, dodge: 0.5, circle: 0.2, raid: 0.1 }, bad: { think: 4.2, err: 0.65, dodge: 0.15, circle: 0.05, raid: 0 } }
+};
+
+// ================= Mapa =================
+const SEALS = [{ x: 0, z: -7 }, { x: 0, z: 0 }, { x: 0, z: 7.4 }];
+const ROCKS = [{ x: -6.5, z: -3.6, r: 1.5, h: 1.5 }, { x: 6.5, z: -3.6, r: 1.5, h: 1.5 }];
+const HILLS = [{ x: 0, z: -7, r: 2.6, h: 0.5 }, { x: 0, z: 0, r: 3.0, h: 0.7 }, { x: 0, z: 7.4, r: 2.6, h: 0.5 }];
+const MOUNTS = [];
+for (let i = 0; i < 18; i++) MOUNTS.push({ x: -19 + i * 2.25 + Math.sin(i * 7.1) * 0.6, z: -11.4 - Math.abs(Math.sin(i * 3.3)) * 0.4, r: 1.2 + Math.abs(Math.sin(i * 5.7)) * 0.7, h: 0.6 + Math.abs(Math.sin(i * 2.3)) * 0.9 });
+const riverZ = x => 3.6 + 0.9 * Math.cos(x * 0.32);
+const inRiver = (x, z) => Math.abs(z - riverZ(x)) < 0.85 && Math.abs(Math.abs(x) - 9) > 0.9;
+function heightAt(x, z) {
+  let h = 0;
+  for (const k of HILLS) { const d2 = (x - k.x) ** 2 + (z - k.z) ** 2; h += k.h * Math.exp(-d2 / (k.r * k.r * 0.5)); }
+  for (const k of ROCKS) { const d2 = (x - k.x) ** 2 + (z - k.z) ** 2; h += k.h * Math.exp(-d2 / (k.r * k.r * 0.45)); }
+  if (z < -9.5) for (const k of MOUNTS) { const d2 = (x - k.x) ** 2 + (z - k.z) ** 2; h += k.h * Math.exp(-d2 / (k.r * k.r * 0.5)); }
+  const dz = z - riverZ(x); h -= 0.1 * Math.exp(-dz * dz / 0.5);
+  const ex = Math.max(0, Math.abs(x) - 19.6); h += ex * ex * 1.2;
+  return h;
+}
+const CAMPX = 17;
+const campOf = side => G.camps[side > 0 ? 0 : 1];
+const frontX = side => side > 0 ? -14.2 : 14.2;
+
+// ================= Utilidades =================
+const TAU = Math.PI * 2;
+let SIM = false;
+const emit = (type, d = {}) => { if (!SIM) G.ev.push(Object.assign({ type }, d)); };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const centroid = arr => { let x = 0, z = 0; for (const u of arr) { x += u.x; z += u.z; } return { x: x / arr.length, z: z / arr.length }; };
+const clampPt = p => ({ x: clamp(p.x, -P.bx, P.bx), z: clamp(p.z, -P.bz, P.bz) });
+function linePts(a, b, step = P.ptStep, jit = 0) {
+  const L = dist(a, b), n = Math.max(2, Math.ceil(L / step)), pts = [], ph = Math.random() * 9;
+  const px = -(b.z - a.z) / (L || 1), pz = (b.x - a.x) / (L || 1);
+  for (let i = 0; i <= n; i++) { const t = i / n, w = Math.sin(t * Math.PI) * jit * Math.sin(t * 9 + ph);
+    pts.push(clampPt({ x: lerp(a.x, b.x, t) + px * w, z: lerp(a.z, b.z, t) + pz * w })); }
+  return pts;
+}
+function bezPts(a, c, b, step = P.ptStep) {
+  const L = dist(a, c) + dist(c, b), n = Math.max(3, Math.ceil(L / step)), pts = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; pts.push(clampPt({ x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, z: u * u * a.z + 2 * u * t * c.z + t * t * b.z })); }
+  return pts;
+}
+function circlePts(cx, cz, r, a0 = 0) {
+  const n = Math.ceil(TAU * r / P.ptStep), pts = [];
+  for (let i = 0; i <= n + 1; i++) { const a = a0 + i / n * TAU; pts.push(clampPt({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r })); }
+  return pts;
+}
+function resample(pts, step) {
+  const out = [pts[0]]; let acc = 0;
+  for (let i = 1; i < pts.length; i++) { const d = dist(pts[i - 1], pts[i]); acc += d; if (acc >= step) { out.push(pts[i]); acc = 0; } }
+  const last = pts[pts.length - 1]; if (out[out.length - 1] !== last) out.push(last);
+  return out;
+}
+function sampleAt(pts, s) { // punto a distancia s a lo largo de la polilínea
+  for (let i = 1; i < pts.length; i++) { const d = dist(pts[i - 1], pts[i]); if (s <= d) { const t = d > 0 ? s / d : 0; return { x: lerp(pts[i - 1].x, pts[i].x, t), z: lerp(pts[i - 1].z, pts[i].z, t), dx: pts[i].x - pts[i - 1].x, dz: pts[i].z - pts[i - 1].z }; } s -= d; }
+  const a = pts[pts.length - 2] || pts[0], b = pts[pts.length - 1]; return { x: b.x, z: b.z, dx: b.x - a.x, dz: b.z - a.z, end: true };
+}
+const polyLen = pts => { let L = 0; for (let i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]); return L; };
+
+// rejilla espacial para vecinos
+const GC = 2, GX0 = -21, GZ0 = -13, GCOLS = 21, GROWS = 13;
+const grid = Array.from({ length: GCOLS * GROWS }, () => []);
+function buildGrid() {
+  for (const c of grid) c.length = 0;
+  for (const u of G.units) if (u.alive) grid[clamp(((u.z - GZ0) / GC) | 0, 0, GROWS - 1) * GCOLS + clamp(((u.x - GX0) / GC) | 0, 0, GCOLS - 1)].push(u);
+}
+function near(x, z, r, cb) {
+  const x0 = clamp(((x - r - GX0) / GC) | 0, 0, GCOLS - 1), x1 = clamp(((x + r - GX0) / GC) | 0, 0, GCOLS - 1);
+  const z0 = clamp(((z - r - GZ0) / GC) | 0, 0, GROWS - 1), z1 = clamp(((z + r - GZ0) / GC) | 0, 0, GROWS - 1), r2 = r * r;
+  for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) for (const o of grid[gz * GCOLS + gx]) {
+    if (!o.alive) continue; const dx = o.x - x, dz = o.z - z, d2 = dx * dx + dz * dz; if (d2 < r2) cb(o, d2, dx, dz);
+  }
+}
+const countSide = (x, z, r, side) => { let n = 0; near(x, z, r, o => { if (o.side === side) n++; }); return n; };
+
+// ================= Estado =================
+let G = null, RUN = null, pracDone = false;
+function mkUnit(side, x, z, st = 'idle') {
+  const C = G.C;
+  const u = { id: ++G.uid, side, x, z, vx: 0, vz: 0, hp: side > 0 ? P.player.hp : C.hp, st, path: null, pi: 0, ax: x, az: z, ox: 0, oz: 0,
+    cd: Math.random() * 0.5, hitT: 0, alive: true, walk: Math.random() * 9, face: side > 0 ? 0 : Math.PI, spawnT: 0, ward: 0 };
+  u.maxHp = u.hp; G.units.push(u); return u;
+}
+function spawnAt(side, n) {
+  for (let i = 0; i < n; i++) {
+    const col = i % 5, row = (i / 5) | 0;
+    const x = frontX(side) - side * (row * 1.0 + Math.random() * 0.3), z = (col - 2) * 1.05 + (row % 2) * 0.5 + rand(-0.2, 0.2);
+    mkUnit(side, x, z);
+  }
+}
+function makeBattle(bi) {
+  const C = P.ai[bi];
+  G = { mode: 'intro', bi, C, t: 0, modeT: 0, timeLeft: P.battleTime, units: [], strokes: [], wards: [], ev: [], uid: 0, sid: 0, wid: 0,
+    seals: SEALS.map((s, i) => ({ i, x: s.x, z: s.z, owner: 0, prog: 0 })),
+    camps: [{ side: 1, x: -CAMPX, z: 0, hp: P.campHp, hitT: 0 }, { side: -1, x: CAMPX, z: 0, hp: P.campHp, hitT: 0 }],
+    ink: [P.inkMax * 0.85, P.inkMax * 0.85], spawnT: [P.player.reinf, C.reinf],
+    ai: { thinkT: bi === 0 ? 2.0 : 1.2, jobs: [], job: null, brush: { x: 19.5, z: -12.2, y: 3, draw: false }, dragonT: C.dragonFirst || 99, retreatT: 0, lastFeint: false },
+    dragon: null, cur: null, bot: null, botT: 1, botDodged: false, over: false, win: null, kills: 0, caps: 0, combo: 0, comboT: 0, score: 0,
+    run: RUN, prac: null, wardT: 0 };
+  spawnAt(1, P.player.troops); spawnAt(-1, C.troops);
+  return G;
+}
+
+// ================= Trazos (órdenes) =================
+function newStroke(side, x, z) {
+  const s = { id: ++G.sid, side, pts: [{ x, z, w: side > 0 ? P.wMax * 0.8 : 0.7 }], done: false, age: 0, kind: 'path', len: 0, wsum: 0, ver: 0, circle: null, feint: false, n: 0 };
+  G.strokes.push(s); return s;
+}
+// añade un punto pagando tinta; devuelve false si no queda tinta
+function strokeAdd(s, x, z, w) {
+  const last = s.pts[s.pts.length - 1], d = Math.hypot(x - last.x, z - last.z);
+  if (d < 1e-3) return true;
+  const ii = s.side > 0 ? 0 : 1, cost = d * (0.5 + 1.5 * w) * P.inkK;
+  if (G.ink[ii] < cost || s.pts.length >= 390) return false;
+  G.ink[ii] -= cost; s.pts.push({ x, z, w }); s.len += d; s.wsum += d * w; s.ver++;
+  return true;
+}
+const avgW = s => s.len > 0 ? s.wsum / s.len : P.wMin;
+const followCount = w => Math.round(P.folMin + (P.folMax - P.folMin) * clamp((w - P.wMin) / (P.wMax - P.wMin), 0, 1));
+function pickFollowers(side, x, z, n) {
+  const c = [];
+  for (const u of G.units) if (u.alive && u.side === side && u.st !== 'retreat') { const d = Math.hypot(u.x - x, u.z - z); if (d < P.pickR) c.push([d, u]); }
+  c.sort((a, b) => a[0] - b[0]);
+  return c.slice(0, n).map(e => e[1]);
+}
+function assignPath(group, pts) {
+  const rs = resample(pts, 0.8), n = group.length, rad = 0.35 + 0.16 * Math.sqrt(n);
+  group.forEach((u, i) => { const a = i * 2.39996, r = rad * Math.sqrt((i + 0.5) / n);
+    u.st = 'path'; u.path = rs; u.pi = 0; u.ox = Math.cos(a) * r; u.oz = Math.sin(a) * r; u.ward = 0;
+    // empezar desde el punto del trazo más cercano a la unidad (evita volver atrás)
+    let bi = 0, bd = 1e9; for (let k = 0; k < Math.min(rs.length, 8); k++) { const d = Math.hypot(rs[k].x - u.x, rs[k].z - u.z); if (d < bd) { bd = d; bi = k; } } u.pi = bi;
+  });
+}
+function assignDefend(group, cx, cz, r, side) {
+  const w = { id: ++G.wid, side, x: cx, z: cz, r };
+  G.wards.push(w);
+  group.forEach((u, i) => { const a = i * 2.39996, rr = r * 0.62 * Math.sqrt((i + 0.5) / group.length);
+    u.st = 'defend'; u.path = null; u.ax = cx; u.az = cz; u.ox = Math.cos(a) * rr; u.oz = Math.sin(a) * rr; u.ward = w.id; });
+  emit('circle', { x: cx, z: cz, r, side });
+}
+// cierra un trazo: decide si es camino o círculo y quién lo sigue
+function finishStroke(s, forced = null) {
+  s.done = true; s.age = 0;
+  const pts = s.pts;
+  if (pts.length < 3 || s.len < 1.2) { s.kind = 'tap'; return 0; }
+  if (s.feint) { s.kind = 'feint'; return 0; }
+  const a = pts[0], b = pts[pts.length - 1];
+  const group = forced || pickFollowers(s.side, a.x, a.z, followCount(avgW(s)));
+  s.n = group.length;
+  if (s.side > 0) G.preview = null;
+  if (!group.length) { if (s.side > 0) emit('noTroops', { x: a.x, z: a.z }); return 0; }
+  const closed = dist(a, b) < 2.7 && s.len > 6;
+  let c = null;
+  if (closed) { c = centroid(pts); let r = 0; for (const p of pts) r += dist(p, c); r /= pts.length; if (r < 1.1) c = null; else c.r = Math.min(r, 5); }
+  if (c) { s.kind = 'circle'; s.circle = c; assignDefend(group, c.x, c.z, c.r, s.side); }
+  else { s.kind = 'path'; assignPath(group, pts); }
+  if (s.side > 0) { emit('order', { x: b.x, z: b.z, n: group.length, kind: s.kind }); if (G.prac) pracEvent(s.kind); }
+  return group.length;
+}
+// trazo completo instantáneo (bots)
+function issueStroke(side, pts, w) {
+  const s = newStroke(side, pts[0].x, pts[0].z); s.pts[0].w = w;
+  for (let i = 1; i < pts.length; i++) if (!strokeAdd(s, pts[i].x, pts[i].z, w)) break;
+  return finishStroke(s);
+}
+function retreatAt(side, x, z) {
+  let n = 0;
+  for (const u of G.units) if (u.alive && u.side === side && Math.hypot(u.x - x, u.z - z) < P.retreatR) { u.st = 'retreat'; u.path = null; u.ward = 0; n++; }
+  emit('retreat', { x, z, side, n });
+  if (side > 0 && n && G.prac) pracEvent('retreat');
+  return n;
+}
+
+// ================= Combate =================
+function hitUnit(a, b) {
+  const dmg = (a.side < 0 ? G.C.dmg : 1) * (b.ward ? 0.6 : 1);
+  b.hp -= dmg; b.hitT = 0.16;
+  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+  b.vx += dx / l * 2.2; b.vz += dz / l * 2.2;
+  if (b.hp <= 0) killUnit(b, a.side, dx / l, dz / l);
+  else emit('hit', { x: b.x, z: b.z, side: b.side, dx: dx / l, dz: dz / l });
+}
+function killUnit(u, by, dx = 0, dz = 0, cause = 'sword') {
+  u.alive = false;
+  let combo = 0;
+  if (by > 0 && u.side < 0) {
+    G.kills++; G.combo = G.comboT > 0 ? G.combo + 1 : 1; G.comboT = 1.6; combo = G.combo;
+    G.score += 10 * Math.min(5, G.combo);
+  }
+  emit('kill', { x: u.x, z: u.z, side: u.side, by, dx, dz, cause, combo });
+}
+function stepUnit(u, dt) {
+  u.cd -= dt; if (u.hitT > 0) u.hitT -= dt; u.spawnT += dt;
+  let foe = null, fd = 1e9;
+  const ag = u.st === 'path' ? 1.5 : u.st === 'retreat' ? 0 : u.st === 'defend' ? 3.2 : P.aggro;
+  if (ag > 0) near(u.x, u.z, ag, (o, d2) => { if (o.side !== u.side && d2 < fd) { fd = d2; foe = o; } });
+  let tx = u.x, tz = u.z, move = true;
+  const spd = P.speed * (u.side < 0 ? G.C.spd : 1) * (u.st === 'retreat' ? 1.25 : 1);
+  if (foe) {
+    const d = Math.sqrt(fd);
+    if (d < P.atkR) { move = false; u.face = Math.atan2(foe.x - u.x, foe.z - u.z); if (u.cd <= 0) { hitUnit(u, foe); u.cd = P.atkCd * rand(0.85, 1.15); } }
+    else { tx = foe.x; tz = foe.z; }
+  } else {
+    if (u.st === 'path') {
+      const p = u.path[u.pi]; tx = p.x + u.ox; tz = p.z + u.oz;
+      if (Math.hypot(tx - u.x, tz - u.z) < 0.85) { u.pi++; if (u.pi >= u.path.length) { u.st = 'hold'; u.ax = tx; u.az = tz; u.path = null; } }
+    } else if (u.st === 'retreat') {
+      const c = campOf(u.side); tx = c.x + u.side * 2.6 + u.ox * 0.5; tz = c.z + u.oz * 2;
+      if (Math.hypot(tx - u.x, tz - u.z) < 1.2) { u.st = 'idle'; u.ax = frontX(u.side) + rand(-1, 1); u.az = clamp(u.z + rand(-2, 2), -5, 5); u.hp = u.maxHp; }
+    } else if (u.st === 'defend') { tx = u.ax + u.ox; tz = u.az + u.oz; }
+    else { tx = u.ax; tz = u.az; }
+    // asalto al campamento rival
+    const ec = campOf(-u.side);
+    if (u.st !== 'retreat' && Math.hypot(ec.x - u.x, ec.z - u.z) < P.campR) {
+      move = false; u.face = Math.atan2(ec.x - u.x, ec.z - u.z);
+      if (u.cd <= 0 && G.mode !== 'prac') { ec.hp -= (u.side < 0 ? G.C.dmg : 1); ec.hitT = 0.2; u.cd = P.atkCd; emit('campHit', { side: ec.side, x: ec.x, z: ec.z }); }
+    }
+  }
+  let dvx = 0, dvz = 0;
+  const dx = tx - u.x, dz = tz - u.z, dl = Math.hypot(dx, dz);
+  if (move && dl > 0.12) { const k = Math.min(1, dl / 0.5); dvx = dx / dl * spd * k; dvz = dz / dl * spd * k; }
+  near(u.x, u.z, P.sep, (o, d2, ox, oz) => { if (o === u || d2 < 1e-6) return; const d = Math.sqrt(d2), f = (P.sep - d) / P.sep * 4.5; dvx -= ox / d * f; dvz -= oz / d * f; });
+  for (const r of ROCKS) { const rx = u.x - r.x, rz = u.z - r.z, rd = Math.hypot(rx, rz), R = r.r * 0.85; if (rd < R && rd > 1e-4) { dvx += rx / rd * 6 * (R - rd); dvz += rz / rd * 6 * (R - rd); } }
+  if (inRiver(u.x, u.z)) { dvx *= P.riverSlow; dvz *= P.riverSlow; }
+  u.vx = damp(u.vx, dvx, 14, dt); u.vz = damp(u.vz, dvz, 14, dt);
+  u.x = clamp(u.x + u.vx * dt, -P.bx, P.bx); u.z = clamp(u.z + u.vz * dt, -P.bz, P.bz);
+  const sp = Math.hypot(u.vx, u.vz); u.walk += sp * dt;
+  if (sp > 0.4 && move) u.face = Math.atan2(u.vx, u.vz);
+}
+
+// ================= IA: el Maestro Calígrafo =================
+function aiSay(key) { emit('say', { key }); }
+function aiThink() {
+  const A = G.ai, C = G.C;
+  if (A.job || A.jobs.length) return;
+  const mine = [], foes = [];
+  for (const u of G.units) if (u.alive) (u.side < 0 ? mine : foes).push(u);
+  const avail = mine.filter(u => u.st === 'idle' || u.st === 'hold');
+  // dragón del jefe
+  if (C.dragon && G.t >= A.dragonT && foes.length) {
+    A.dragonT = G.t + C.dragonEvery;
+    // apunta al grupo más grande de tus tropas
+    let best = foes[0], bn = 0;
+    for (const f of foes) { const n = countSide(f.x, f.z, 3.5, 1) + (f.ward ? -3 : 0); if (n > bn) { bn = n; best = f; } }
+    const z0 = clamp(best.z + rand(-4, 4), -7, 8.5), pts = [];
+    const ax = 18.5, bx = -18.5, L = 46, n = Math.ceil(L / P.ptStep), ph = rand(0, 6);
+    for (let i = 0; i <= n; i++) { const t = i / n, x = lerp(ax, bx, t);
+      const pull = Math.exp(-((x - best.x) ** 2) / 30); const zb = lerp(z0, best.z, pull);
+      pts.push(clampPt({ x, z: clamp(zb + Math.sin(t * 9 + ph) * 2.2 * (1 - pull * 0.7), -8.5, 9.5) })); }
+    A.jobs.push({ kind: 'dragon', pts, w: 1.1, spd: 15, react: 0.7, followers: [] });
+    aiSay('dragon'); emit('dragonDraw');
+    return;
+  }
+  // retirada de un grupo en apuros
+  if (G.t > A.retreatT && Math.random() < C.retreat) {
+    for (const u of mine) { if (u.hp > 1.3 || u.st === 'retreat') continue;
+      const al = countSide(u.x, u.z, 3, -1), fo = countSide(u.x, u.z, 3, 1);
+      if (fo >= al * 2 + 1) { A.retreatT = G.t + 5; A.brush.tapX = u.x; A.brush.tapZ = u.z; A.brush.tapT = 0.35; retreatAt(-1, u.x, u.z); aiSay('retreat'); return; }
+    }
+  }
+  if (avail.length < 3) return;
+  const sealsAI = G.seals.filter(s => s.owner < 0).length;
+  // defensa con círculo de un sello propio amenazado
+  for (const s of G.seals) {
+    if (s.owner >= 0) continue;
+    const fo = countSide(s.x, s.z, 8, 1), def = avail.filter(u => Math.hypot(u.x - s.x, u.z - s.z) < 3.5);
+    if (fo >= 2 && def.length >= 3 && Math.random() < C.circle) {
+      const cp = circlePts(s.x, s.z, 2.3, Math.atan2(def[0].z - s.z, def[0].x - s.x));
+      A.jobs.push({ kind: 'circle', pts: cp, w: 0.8, spd: C.drawSpd * 1.2, react: C.react, followers: def.slice(0, 10) });
+      return;
+    }
+  }
+  // objetivo: sellos que no son suyos, mal defendidos y cerca
+  const ac = centroid(avail);
+  let target = null, bs = -1e9, tf = 0;
+  for (const s of G.seals) {
+    const fo = countSide(s.x, s.z, 4.5, 1), my = countSide(s.x, s.z, 4.5, -1);
+    let v;
+    if (s.owner < 0) v = fo > my ? 8 + fo : -8;
+    else v = 10 + (s.owner > 0 ? 5 : 0) - fo * 1.4;
+    v -= Math.hypot(s.x - ac.x, s.z - ac.z) * 0.25;
+    v += rand(-1, 1) * C.err * 14;
+    if (v > bs) { bs = v; target = s; tf = fo; }
+  }
+  let tgt = { x: target.x, z: target.z };
+  if (C.raid && sealsAI >= 2 && Math.random() < C.raid) { tgt = { x: -CAMPX + 1.8, z: rand(-1, 1) }; tf = countSide(tgt.x, tgt.z, 5, 1); }
+  // grupo: los más cercanos al objetivo entre los disponibles
+  const sorted = avail.map(u => [Math.hypot(u.x - tgt.x, u.z - tgt.z), u]).sort((a, b) => a[0] - b[0]);
+  const seed = sorted[0][1];
+  const pool = avail.map(u => [Math.hypot(u.x - seed.x, u.z - seed.z), u]).filter(e => e[0] < 6).sort((a, b) => a[0] - b[0]).map(e => e[1]);
+  let k = clamp(tf + 4 + ((Math.random() * 3) | 0), 4, pool.length);
+  if (Math.random() < C.err) k = Math.max(2, Math.floor(k * rand(0.4, 0.8)));
+  const group = pool.slice(0, k);
+  if (group.length < 2) return;
+  const st = centroid(group);
+  let pts;
+  if (Math.random() < C.flank && Math.hypot(tgt.x - st.x, tgt.z - st.z) > 7) {
+    // flanqueo: curva por el lado con menos tropas tuyas (a menudo cruzando el río)
+    const mx = (st.x + tgt.x) / 2, mz = (st.z + tgt.z) / 2, L = Math.hypot(tgt.x - st.x, tgt.z - st.z);
+    const px = -(tgt.z - st.z) / L, pz = (tgt.x - st.x) / L;
+    const sA = countSide(mx + px * 5, mz + pz * 5, 5, 1), sB = countSide(mx - px * 5, mz - pz * 5, 5, 1);
+    const sg = sA < sB ? 1 : -1;
+    pts = bezPts(st, clampPt({ x: mx + px * 6 * sg, z: mz + pz * 6 * sg }), tgt);
+  } else pts = linePts(st, tgt, P.ptStep, C.err * 1.2);
+  // finta: un trazo falso hacia otro sello antes del real
+  if (Math.random() < C.feint && G.t > 6) {
+    const other = G.seals.filter(s => s !== target)[(Math.random() * 2) | 0];
+    A.jobs.push({ kind: 'feint', pts: linePts(st, other, P.ptStep, 0.3), w: 0.75, spd: C.drawSpd * 1.3, react: 0.15, followers: [] });
+  }
+  A.jobs.push({ kind: 'path', pts, w: 0.45 + 0.5 * clamp(group.length / 14, 0, 1), spd: C.drawSpd, react: C.react, followers: group });
+  group.forEach(u => u.busy = true);
+}
+function aiStep(dt) {
+  const A = G.ai, C = G.C, B = A.brush;
+  A.thinkT -= dt;
+  if (A.thinkT <= 0) { A.thinkT = C.think * rand(0.8, 1.2); aiThink(); }
+  if (B.tapT > 0) B.tapT -= dt;
+  if (!A.job && A.jobs.length) { A.job = A.jobs.shift(); A.job.phase = 'move'; }
+  const J0 = A.job;
+  if (!J0) { // vuelve a su piedra de tinta
+    B.draw = false; const hx = B.tapT > 0 ? B.tapX : 19.5, hz = B.tapT > 0 ? B.tapZ : -12.2;
+    B.x = damp(B.x, hx, 6, dt); B.z = damp(B.z, hz, 6, dt); return; }
+  if (J0.phase === 'move') {
+    const p = J0.pts[0], d = Math.hypot(p.x - B.x, p.z - B.z), s = 34 * dt;
+    if (d <= s) { B.x = p.x; B.z = p.z; J0.phase = 'draw'; J0.stroke = newStroke(-1, p.x, p.z); J0.stroke.pts[0].w = J0.w; J0.stroke.feint = J0.kind === 'feint'; J0.stroke.kind = J0.kind; J0.i = 1; J0.acc = 0; B.draw = true; emit('aiDraw', { kind: J0.kind }); }
+    else { B.x += (p.x - B.x) / d * s; B.z += (p.z - B.z) / d * s; }
+  } else if (J0.phase === 'draw') {
+    J0.acc += J0.spd * dt;
+    let ok = true;
+    while (J0.acc > 0 && J0.i < J0.pts.length) {
+      const p = J0.pts[J0.i], q = J0.stroke.pts[J0.stroke.pts.length - 1], d = Math.hypot(p.x - q.x, p.z - q.z);
+      if (!strokeAdd(J0.stroke, p.x, p.z, J0.w)) { ok = false; break; }
+      J0.acc -= d; J0.i++; B.x = p.x; B.z = p.z;
+    }
+    if (!ok || J0.i >= J0.pts.length) { J0.phase = 'wait'; J0.wait = J0.react; B.draw = false; J0.stroke.done = true; J0.stroke.age = 0; }
+  } else if (J0.phase === 'wait') {
+    J0.wait -= dt;
+    if (J0.wait <= 0) {
+      const s = J0.stroke;
+      if (J0.kind === 'dragon') { s.done = true; s.kind = 'dragon'; G.dragon = { pts: resample(s.pts, 0.25), s: 0, kills: 0, t: 0 }; emit('dragonGo'); }
+      else if (J0.kind === 'feint') { s.kind = 'feint'; A.lastFeint = true; }
+      else {
+        const f = J0.followers.filter(u => u.alive && u.st !== 'retreat');
+        if (J0.kind === 'circle') { s.kind = 'circle'; s.done = true; if (f.length) assignDefend(f, J0.pts.reduce((a, p) => a + p.x, 0) / J0.pts.length, J0.pts.reduce((a, p) => a + p.z, 0) / J0.pts.length, 2.3, -1); }
+        else { s.done = true; s.kind = 'path'; if (f.length) assignPath(f, s.pts); if (A.lastFeint) { aiSay('feint'); A.lastFeint = false; } }
+      }
+      for (const u of J0.followers) u.busy = false;
+      A.job = null;
+    }
+  }
+}
+// ================= Dragón de tinta (jefe) =================
+function dragonStep(dt) {
+  const D = G.dragon; if (!D) return;
+  D.t += dt; D.s += P.dragonSpeed * dt;
+  const h = sampleAt(D.pts, D.s); D.x = h.x; D.z = h.z; D.dx = h.dx; D.dz = h.dz;
+  near(h.x, h.z, P.dragonR, o => { if (o.side > 0 && !o.ward) { killUnit(o, -1, 0, 0, 'dragon'); D.kills++; } });
+  if (h.end) { G.dragon = null; emit('dragonEnd', { x: h.x, z: h.z, kills: D.kills }); }
+}
+
+// ================= Bot (pruebas y demo del título) =================
+function botThink() {
+  const B = P.bots[G.bot]; if (!B) return;
+  const mine = G.units.filter(u => u.alive && u.side > 0);
+  const avail = mine.filter(u => u.st === 'idle' || u.st === 'hold');
+  const dj = G.ai.job;
+  const dragonComing = (dj && dj.kind === 'dragon' && dj.phase !== 'move') || G.dragon;
+  if (!dragonComing) G.botDodged = false;
+  if (dragonComing && !G.botDodged) {
+    G.botDodged = true;
+    if (Math.random() < B.dodge && mine.length > 3) {
+      let best = mine[0], bn = 0; for (const u of mine) { const n = countSide(u.x, u.z, 2.5, 1); if (n > bn && !u.ward) { bn = n; best = u; } }
+      issueStroke(1, circlePts(best.x, best.z, 2.4, Math.PI), 0.95); return;
+    }
+  }
+  if (avail.length < 3 || G.ink[0] < 18) return;
+  let target = null, bs = -1e9, tf = 0;
+  for (const s of G.seals) {
+    const fo = countSide(s.x, s.z, 4.5, -1), my = countSide(s.x, s.z, 4.5, 1);
+    let v;
+    if (s.owner > 0) { v = fo > my ? 7 + fo : -8; if (fo >= 2 && my >= 3 && Math.random() < B.circle) { issueStroke(1, circlePts(s.x, s.z, 2.3), 0.8); return; } }
+    else v = 10 + (s.owner < 0 ? 3 : 0) - fo * 1.2;
+    v += rand(-1, 1) * B.err * 14;
+    if (v > bs) { bs = v; target = s; tf = fo; }
+  }
+  let tgt = { x: target.x, z: target.z };
+  if (G.seals.filter(s => s.owner > 0).length >= 2 && Math.random() < B.raid) tgt = { x: CAMPX - 1.8, z: 0 };
+  const src = avail.map(u => [Math.hypot(u.x - tgt.x, u.z - tgt.z), u]).sort((a, b) => a[0] - b[0])[0][1];
+  const want = clamp(tf + 5, 5, 16), w = P.wMin + (P.wMax - P.wMin) * clamp((want - P.folMin) / (P.folMax - P.folMin), 0, 1);
+  issueStroke(1, linePts({ x: src.x, z: src.z }, tgt, P.ptStep, B.err), w);
+}
+
+// ================= Paso de lógica =================
+function stepBattle(dt, opt) {
+  G.t += dt;
+  G.ink[0] = Math.min(P.inkMax, G.ink[0] + P.inkRegen * dt * (G.cur ? 0.35 : 1));
+  G.ink[1] = Math.min(P.inkMax, G.ink[1] + G.C.inkRegen * dt);
+  if (G.comboT > 0) G.comboT -= dt;
+  buildGrid();
+  for (const u of G.units) if (u.alive) stepUnit(u, dt);
+  if (G.units.some(u => !u.alive)) G.units = G.units.filter(u => u.alive);
+  for (const c of G.camps) if (c.hitT > 0) c.hitT -= dt;
+  // refuerzos
+  if (opt.spawn) for (let i = 0; i < 2; i++) {
+    const side = i ? -1 : 1, cap = i ? G.C.cap : P.player.cap;
+    G.spawnT[i] -= dt;
+    if (G.spawnT[i] <= 0) { G.spawnT[i] = i ? G.C.reinf : P.player.reinf;
+      if (G.units.filter(u => u.side === side).length < cap) { const u = mkUnit(side, side * -CAMPX + side * 1.5, rand(-1.2, 1.2)); u.ax = frontX(side) + rand(-1, 1); u.az = rand(-4, 4); emit('spawn', { id: u.id }); } }
+  }
+  // sellos
+  if (opt.seals) for (const s of G.seals) {
+    let np = 0, na = 0; near(s.x, s.z, P.sealR, o => { if (o.side > 0) np++; else na++; });
+    const rate = n => (1 / P.capTime) * Math.min(1.6, 0.6 + n * 0.2);
+    if (np && !na) s.prog = Math.min(1, s.prog + dt * rate(np));
+    else if (na && !np) s.prog = Math.max(-1, s.prog - dt * rate(na));
+    if (s.prog >= 1 && s.owner !== 1) { s.owner = 1; G.caps++; G.score += 100; emit('capture', { seal: s.i, side: 1, x: s.x, z: s.z }); }
+    else if (s.prog <= -1 && s.owner !== -1) { s.owner = -1; emit('capture', { seal: s.i, side: -1, x: s.x, z: s.z }); aiSay('capture'); }
+    else if (s.owner === 1 && s.prog <= 0) { s.owner = 0; emit('lost', { seal: s.i, side: 1, x: s.x, z: s.z }); }
+    else if (s.owner === -1 && s.prog >= 0) { s.owner = 0; emit('lost', { seal: s.i, side: -1, x: s.x, z: s.z }); aiSay('lost'); }
+  }
+  if (opt.ai) aiStep(dt);
+  if (opt.bot && G.bot) { G.botT -= dt; if (G.botT <= 0) { G.botT = P.bots[G.bot].think * rand(0.8, 1.2); botThink(); } }
+  dragonStep(dt);
+  for (const s of G.strokes) if (s.done) s.age += dt;
+  if (G.strokes.length && G.strokes[0].done && G.strokes[0].age > P.dry + 0.3) G.strokes = G.strokes.filter(s => !s.done || s.age <= P.dry + 0.3);
+  G.wardT -= dt;
+  if (G.wardT <= 0) { G.wardT = 0.4; G.wards = G.wards.filter(w => G.units.some(u => u.ward === w.id)); }
+}
+function endBattle(win, why) {
+  G.over = true; G.win = win; G.why = why; G.mode = 'over'; G.modeT = 0;
+  if (win) G.score += 500 + Math.round(G.timeLeft) * 5;
+  emit('battleEnd', { win, why });
+}
+function step(dt) {
+  G.modeT += dt;
+  const m = G.mode;
+  if (m === 'title') {
+    stepBattle(dt, { spawn: true, seals: true, ai: true, bot: true });
+    G.timeLeft -= dt;
+    if (G.timeLeft <= 0 || G.camps.some(c => c.hp <= 0)) demoReset();
+  } else if (m === 'intro') {
+    stepBattle(dt, { spawn: false, seals: false, ai: false, bot: false });
+    if (G.modeT > 1.8) { if (!pracDone && G.bi === 0 && !G.noPrac) startPrac(); else { G.mode = 'play'; G.modeT = 0; emit('go'); } }
+  } else if (m === 'prac') {
+    stepBattle(dt, { spawn: false, seals: false, ai: false, bot: false });
+    pracStep(dt);
+  } else if (m === 'play') {
+    G.timeLeft -= dt;
+    stepBattle(dt, { spawn: true, seals: true, ai: true, bot: true });
+    const pc = G.camps[0], ac = G.camps[1];
+    if (ac.hp <= 0) endBattle(true, 'camp');
+    else if (pc.hp <= 0) endBattle(false, 'camp');
+    else if (G.timeLeft <= 0) {
+      const mp = G.seals.filter(s => s.owner > 0).length, ma = G.seals.filter(s => s.owner < 0).length;
+      if (mp !== ma) endBattle(mp > ma, 'seals');
+      else { const up = G.units.filter(u => u.side > 0).length, ua = G.units.filter(u => u.side < 0).length; endBattle(up >= ua, 'troops'); }
+    }
+  } else if (m === 'over') {
+    stepBattle(dt, { spawn: false, seals: false, ai: false, bot: false });
+    if (G.modeT > 2.4 && !SIM) afterBattle();
+  }
+}
+
+// ================= Práctica guiada (10 s) =================
+const PRAC = [
+  { k: 'path', max: 5, txt: 'Arrastra <span class="k">desde tus soldados</span> hasta el <b>sello de arriba</b>' },
+  { k: 'circle', max: 3.5, txt: 'Dibuja un <span class="k">círculo cerrado</span> alrededor de tropas: defienden' },
+  { k: 'retreat', max: 3, txt: '<span class="k">Clic derecho</span> sobre tropas: retirada al campamento' }
+];
+function startPrac() { G.mode = 'prac'; G.modeT = 0; G.prac = { i: 0, t: 0 }; emit('prac'); }
+function pracEvent(kind) { const p = G.prac; if (!p || PRAC[p.i].k !== kind) return; emit('pracOk'); p.i++; p.t = 0; if (p.i >= PRAC.length) endPrac(); }
+function pracStep(dt) { const p = G.prac; if (!p) return; p.t += dt; if (p.t > PRAC[p.i].max) { p.i++; p.t = 0; if (p.i >= PRAC.length) endPrac(); } }
+function endPrac() { G.prac = null; pracDone = true; G.mode = 'play'; G.modeT = 0; emit('go'); }
+
+// ================= Partida / campaña =================
+function startBattle(bi, noPrac) {
+  makeBattle(bi); G.noPrac = !!noPrac;
+  if (!SIM) resetVisuals();
+  emit('intro');
+}
+function newGame() { RUN = { score: 0, results: [], bi: 0 }; startBattle(0); document.body.classList.add('ingame'); }
+function start() { newGame(); }
+function afterBattle() {
+  const r = { bi: G.bi, win: G.win, why: G.why, kills: G.kills, caps: G.caps, score: G.score, seals: G.seals.map(s => s.owner) };
+  RUN.results.push(r); RUN.score += G.score;
+  G.mode = (G.win && G.bi < 2) ? 'inter' : 'end'; G.modeT = 0;
+  showEnd();
+}
+function nextBattle() { if (G.mode === 'inter') { RUN.bi = G.bi + 1; startBattle(G.bi + 1, true); hideEnd(); } }
+function retryBattle() { if (G.mode === 'end' && !G.win) { RUN.score = Math.max(0, RUN.score - Math.round(G.score)); RUN.results.pop(); startBattle(G.bi, true); hideEnd(); } }
+function demoReset() { RUN = { score: 0, results: [], bi: 0 }; makeBattle(1); G.mode = 'title'; G.bot = 'mid'; G.timeLeft = 55; if (!SIM) resetVisuals(); }
+
+// ================= Simulación rápida (balance) =================
+function simGames(n, bot, onlyB = null) {
+  const saveG = G, saveRun = RUN; SIM = true;
+  const res = { games: [0, 0, 0], aiWins: [0, 0, 0], byCamp: [0, 0, 0], byTime: [0, 0, 0], kills: [0, 0, 0], dragonKills: 0 };
+  try {
+    for (let k = 0; k < n; k++) for (let b = 0; b < 3; b++) {
+      if (onlyB !== null && b !== onlyB) continue;
+      RUN = { score: 0, results: [], bi: b }; makeBattle(b); G.mode = 'play'; G.bot = bot;
+      let guard = 0; while (!G.over && guard++ < 60 * 120) step(1 / 60);
+      res.games[b]++; if (!G.win) res.aiWins[b]++; if (G.why === 'camp') res.byCamp[b]++; else res.byTime[b]++; res.kills[b] += G.kills;
+    }
+  } finally { SIM = false; G = saveG; RUN = saveRun; }
+  return res;
+}
+
+// ================= Render (Three.js) =================
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x120b06);
+scene.fog = new THREE.Fog(0x120b06, 50, 95);
+const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.5, 200);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.45, 0.95);
+composer.addPass(bloom); composer.addPass(new OutputPass());
+
+// RNG con semilla para el arte procedural
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// pseudo-glifo de una escritura inventada (trazos de pincel)
+function glyph(ctx, cx, cy, s, seed, col, lw) {
+  const r = mulberry(seed); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const n = 3 + ((r() * 4) | 0);
+  for (let i = 0; i < n; i++) {
+    const t = r(); ctx.lineWidth = lw * (0.7 + r() * 0.6); ctx.beginPath();
+    if (t < 0.35) { const y = cy + (r() - 0.5) * s * 0.8; ctx.moveTo(cx - s * (0.2 + r() * 0.25), y); ctx.quadraticCurveTo(cx, y - s * 0.06, cx + s * (0.2 + r() * 0.25), y + s * 0.03); }
+    else if (t < 0.65) { const x = cx + (r() - 0.5) * s * 0.7; ctx.moveTo(x, cy - s * (0.2 + r() * 0.25)); ctx.quadraticCurveTo(x + s * 0.05, cy, x - s * 0.04, cy + s * (0.2 + r() * 0.25)); }
+    else if (t < 0.9) { const x = cx + (r() - 0.5) * s * 0.4, y = cy + (r() - 0.5) * s * 0.4, d = r() < 0.5 ? 1 : -1; ctx.moveTo(x, y); ctx.quadraticCurveTo(x + d * s * 0.15, y + s * 0.2, x + d * s * 0.32, y + s * 0.34); }
+    else { ctx.arc(cx + (r() - 0.5) * s * 0.6, cy + (r() - 0.5) * s * 0.6, lw * 0.7, 0, TAU); ctx.fill(); continue; }
+    ctx.stroke();
+  }
+}
+// ---- textura del pergamino (pintada a la aguada) ----
+const CW = 2048, CH = 1229, CS = CW / 40;
+const cxp = x => (x + 20) * CS, czp = z => (z + 12) * CS;
+function paintPaper() {
+  const c = document.createElement('canvas'); c.width = CW; c.height = CH; const g = c.getContext('2d'), r = mulberry(7);
+  g.fillStyle = '#efe2c2'; g.fillRect(0, 0, CW, CH);
+  for (let i = 0; i < 70; i++) { const x = r() * CW, y = r() * CH, rr = 40 + r() * 200, gr = g.createRadialGradient(x, y, 0, x, y, rr);
+    gr.addColorStop(0, `rgba(${r() < 0.5 ? '190,165,120' : '250,242,220'},${0.08 + r() * 0.08})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+  g.lineWidth = 1;
+  for (let i = 0; i < 4000; i++) { const x = r() * CW, y = r() * CH, a = r() * TAU, l = 3 + r() * 10; g.strokeStyle = r() < 0.5 ? 'rgba(150,125,85,.12)' : 'rgba(255,250,235,.25)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  // bordes envejecidos
+  const edge = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(120,85,45,.5)'); gr.addColorStop(1, 'rgba(120,85,45,0)'); g.fillStyle = gr; g.fillRect(0, 0, CW, CH); };
+  edge(0, 0, 0, 90); edge(0, CH, 0, CH - 90); edge(0, 0, 70, 0); edge(CW, 0, CW - 70, 0);
+  // lavados grises (bruma)
+  for (let i = 0; i < 9; i++) { const y = czp(rand(-9, 9)), x = cxp(rand(-16, 16)); const gr = g.createRadialGradient(x, y, 0, x, y, 260); gr.addColorStop(0, 'rgba(110,110,105,.10)'); gr.addColorStop(1, 'rgba(110,110,105,0)'); g.fillStyle = gr; g.fillRect(x - 300, y - 300, 600, 600); }
+  // montañas del margen superior (tres capas de aguada)
+  const ridge = (baseY, amp, alpha, seed) => { const rr = mulberry(seed); g.beginPath(); g.moveTo(0, CH * 0 + baseY + 60);
+    let x = 0; while (x <= CW) { const pk = baseY - amp * (0.4 + rr() * 0.6); g.lineTo(x + 30, pk); g.lineTo(x + 70 + rr() * 40, baseY - amp * 0.2 * rr()); x += 80 + rr() * 60; }
+    g.lineTo(CW, baseY + 60); g.closePath(); const gr = g.createLinearGradient(0, baseY - amp, 0, baseY + 60); gr.addColorStop(0, `rgba(25,25,28,${alpha})`); gr.addColorStop(1, 'rgba(25,25,28,0)'); g.fillStyle = gr; g.fill(); };
+  ridge(czp(-10.2), 70, 0.35, 3); ridge(czp(-10.8), 55, 0.6, 5); ridge(czp(-11.3), 40, 0.85, 9);
+  ridge(czp(11.6), 30, 0.3, 11);
+  // rocas (montañas a tinta)
+  for (const k of ROCKS) { const x = cxp(k.x), y = czp(k.z), R = k.r * CS;
+    const gr = g.createRadialGradient(x, y, 0, x, y, R * 1.3); gr.addColorStop(0, 'rgba(20,20,22,.8)'); gr.addColorStop(0.6, 'rgba(40,40,44,.45)'); gr.addColorStop(1, 'rgba(40,40,44,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R * 1.3, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(10,10,12,.9)'; g.lineWidth = 6; g.lineCap = 'round';
+    for (let j = 0; j < 4; j++) { g.beginPath(); const a = -2.6 + j * 0.5; g.moveTo(x + Math.cos(a) * R * 1.1, y + Math.sin(a) * R * 0.5 + R * 0.4); g.quadraticCurveTo(x + Math.cos(a) * R * 0.3, y - R * 0.6, x + Math.cos(a + 0.4) * R * 0.2, y - R * 0.2); g.stroke(); }
+    // pinos
+    for (let j = 0; j < 14; j++) { const a = r() * TAU, d = R * (1.2 + r() * 0.8), px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.8; g.fillStyle = 'rgba(25,35,30,.75)'; g.beginPath(); g.moveTo(px, py - 22); g.lineTo(px - 9, py + 6); g.lineTo(px + 9, py + 6); g.fill(); } }
+  // río
+  const riv = (w, col) => { g.strokeStyle = col; g.lineWidth = w * CS; g.lineCap = 'round'; g.beginPath(); for (let x = -20; x <= 20.01; x += 0.25) { const X = cxp(x), Y = czp(riverZ(x)); x === -20 ? g.moveTo(X, Y) : g.lineTo(X, Y); } g.stroke(); };
+  riv(2.1, 'rgba(95,120,140,.22)'); riv(1.5, 'rgba(80,108,132,.3)'); riv(0.9, 'rgba(70,98,125,.28)');
+  g.strokeStyle = 'rgba(30,45,65,.45)'; g.lineWidth = 2.5;
+  for (let k = 0; k < 26; k++) { const x0 = -20 + k * 1.6 + r(); const o = (r() - 0.5) * 1.1; g.beginPath(); for (let t = 0; t <= 1; t += 0.1) { const x = x0 + t * 1.1, X = cxp(x), Y = czp(riverZ(x) + o + Math.sin(t * 6) * 0.08); t === 0 ? g.moveTo(X, Y) : g.lineTo(X, Y); } g.stroke(); }
+  for (const bx of [-9, 9]) { const X = cxp(bx), Y = czp(riverZ(bx)); g.fillStyle = 'rgba(110,70,40,.85)'; g.fillRect(X - 0.9 * CS, Y - 1.15 * CS, 1.8 * CS, 2.3 * CS);
+    g.strokeStyle = 'rgba(30,18,10,.9)'; g.lineWidth = 3; for (let j = 0; j < 7; j++) { g.beginPath(); g.moveTo(X - 0.9 * CS, Y - 1.1 * CS + j * 0.37 * CS); g.lineTo(X + 0.9 * CS, Y - 1.1 * CS + j * 0.37 * CS); g.stroke(); } g.strokeRect(X - 0.9 * CS, Y - 1.15 * CS, 1.8 * CS, 2.3 * CS); }
+  // colinas de los sellos
+  for (const k of HILLS) { const x = cxp(k.x), y = czp(k.z);
+    for (let j = 3; j >= 1; j--) { const R = k.r * CS * (0.55 + j * 0.3); const gr = g.createRadialGradient(x, y, R * 0.6, x, y, R); gr.addColorStop(0, 'rgba(90,95,85,0)'); gr.addColorStop(0.85, `rgba(70,75,68,${0.08 + j * 0.03})`); gr.addColorStop(1, 'rgba(70,75,68,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill(); }
+    g.strokeStyle = 'rgba(20,20,22,.7)'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, k.r * CS * 0.95, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); }
+  // zonas de campamento
+  for (const [x, col] of [[-CAMPX, '40,70,160'], [CAMPX, '200,60,30']]) { const X = cxp(x), Y = czp(0), gr = g.createRadialGradient(X, Y, 0, X, Y, 5 * CS); gr.addColorStop(0, `rgba(${col},.22)`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(X - 5 * CS, Y - 5 * CS, 10 * CS, 10 * CS); }
+  // caligrafía inventada en los márgenes
+  for (let i = 0; i < 4; i++) glyph(g, cxp(-18.9), czp(5.6 + i * 1.35), 56, 100 + i, 'rgba(20,18,16,.8)', 9);
+  for (let i = 0; i < 4; i++) glyph(g, cxp(18.9), czp(-9.2 + i * 1.35), 56, 200 + i, 'rgba(20,18,16,.8)', 9);
+  // sello del autor
+  g.fillStyle = 'rgba(200,52,28,.9)'; g.fillRect(cxp(17.9), czp(9.2), 1.4 * CS, 1.4 * CS); glyph(g, cxp(18.6), czp(9.9), 50, 77, 'rgba(239,226,194,.95)', 7);
+  return c;
+}
+const paperCanvas = paintPaper();
+const paperTex = new THREE.CanvasTexture(paperCanvas); paperTex.colorSpace = THREE.SRGBColorSpace; paperTex.anisotropy = 4;
+// capa de manchas (salpicaduras, sellos estampados)
+const splatCanvas = document.createElement('canvas'); splatCanvas.width = 1024; splatCanvas.height = 614;
+const sg = splatCanvas.getContext('2d'), SS = 1024 / 40;
+const splatTex = new THREE.CanvasTexture(splatCanvas); splatTex.colorSpace = THREE.SRGBColorSpace;
+let splatDirty = false, splatT = 0;
+const sxp = x => (x + 20) * SS, szp = z => (z + 12) * SS;
+function paintSplat(x, z, r, col, a = 0.85, dx = 0, dz = 0) {
+  const X = sxp(x), Y = szp(z), R = r * SS; sg.fillStyle = col; sg.globalAlpha = a;
+  sg.beginPath(); const n = 11;
+  for (let i = 0; i <= n; i++) { const an = i / n * TAU, rr = R * (0.7 + Math.random() * 0.5); i ? sg.lineTo(X + Math.cos(an) * rr, Y + Math.sin(an) * rr) : sg.moveTo(X + Math.cos(an) * rr, Y + Math.sin(an) * rr); }
+  sg.fill();
+  for (let i = 0; i < 5; i++) { const an = Math.atan2(dz, dx) + rand(-1, 1) * (dx || dz ? 0.8 : 3.2), d = R * rand(1.2, 2.6); sg.beginPath(); sg.arc(X + Math.cos(an) * d, Y + Math.sin(an) * d, R * rand(0.12, 0.3), 0, TAU); sg.fill(); }
+  sg.globalAlpha = 1; splatDirty = true;
+}
+function paintStamp(x, z, side) {
+  const X = sxp(x), Y = szp(z), s = 1.5 * SS; sg.save(); sg.translate(X, Y); sg.rotate(rand(-0.12, 0.12));
+  sg.fillStyle = side > 0 ? '#1f3d94' : '#c8341c'; sg.globalAlpha = 0.92; sg.fillRect(-s, -s, s * 2, s * 2);
+  sg.globalAlpha = 1; sg.strokeStyle = '#efe2c2'; sg.lineWidth = 3; sg.strokeRect(-s * 0.82, -s * 0.82, s * 1.64, s * 1.64);
+  glyph(sg, -s * 0.4, 0, s * 0.85, side > 0 ? 31 : 57, '#efe2c2', 4); glyph(sg, s * 0.4, 0, s * 0.85, side > 0 ? 33 : 59, '#efe2c2', 4);
+  // textura de sello imperfecto
+  sg.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 40; i++) { sg.globalAlpha = 0.5; sg.beginPath(); sg.arc(rand(-s, s), rand(-s, s), rand(0.5, 2), 0, TAU); sg.fill(); }
+  sg.globalCompositeOperation = 'source-over'; sg.globalAlpha = 1; sg.restore(); splatDirty = true;
+}
+// ---- texturas auxiliares ----
+function brushTexture() { // trazo de pincel seco: canal alfa
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, 256, 64);
+  for (let y = 0; y < 64; y++) { const e = Math.abs(y - 31.5) / 32; let v = e < 0.7 ? 1 : Math.max(0, 1 - (e - 0.7) / 0.3);
+    for (let x = 0; x < 256; x += 2) { const n = (Math.sin(y * 3.7 + x * 0.02) * 0.5 + 0.5); const vv = v * (e > 0.55 && n < 0.35 ? 0.25 : 1) * (0.85 + Math.random() * 0.15); g.fillStyle = `rgb(${vv * 255 | 0},${vv * 255 | 0},${vv * 255 | 0})`; g.fillRect(x, y, 2, 1); } }
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t;
+}
+const brushTex = brushTexture();
+function woodTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#3a2416'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 160; i++) { const y = Math.random() * 512; g.strokeStyle = `rgba(${Math.random() < 0.5 ? '20,10,5' : '90,55,30'},${0.15 + Math.random() * 0.25})`; g.lineWidth = 1 + Math.random() * 3;
+    g.beginPath(); for (let x = 0; x <= 512; x += 16) { const yy = y + Math.sin(x * 0.012 + i) * 6 + Math.sin(x * 0.05 + i * 3) * 2; x ? g.lineTo(x, yy) : g.moveTo(x, yy); } g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function flagTexture(col) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = col; g.fillRect(0, 0, 64, 128); g.strokeStyle = '#efe2c2'; g.lineWidth = 3; g.strokeRect(5, 5, 54, 118);
+  glyph(g, 32, 40, 40, col.length * 13, '#efe2c2', 6); glyph(g, 32, 88, 40, col.length * 17, '#efe2c2', 6);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// ---- escena: escritorio, pergamino, utensilios ----
+const COL = { pBody: new THREE.Color('#1a2a52'), pHat: new THREE.Color('#4f7fe0'), aBody: new THREE.Color('#c8341c'), aHat: new THREE.Color('#2a0a06'), white: new THREE.Color('#ffffff') };
+scene.add(new THREE.HemisphereLight(0xfff1d6, 0x2a1a10, 0.75));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.4); sun.position.set(-14, 30, 14); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 20, bottom: -20, near: 5, far: 80 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xbfd0ff, 0.5); fill.position.set(15, 12, -10); scene.add(fill);
+const desk = new THREE.Mesh(new THREE.PlaneGeometry(110, 70), new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.7, color: 0xb08a6a }));
+desk.rotation.x = -Math.PI / 2; desk.position.y = -0.25; desk.receiveShadow = true; scene.add(desk);
+// pergamino con relieve
+const paperGeo = new THREE.PlaneGeometry(40, 24, 200, 120); paperGeo.rotateX(-Math.PI / 2);
+{ const pa = paperGeo.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, heightAt(pa.getX(i), pa.getZ(i))); paperGeo.computeVertexNormals(); }
+const paper = new THREE.Mesh(paperGeo, new THREE.MeshStandardMaterial({ map: paperTex, roughness: 0.92, bumpMap: paperTex, bumpScale: 0.6 }));
+paper.receiveShadow = true; scene.add(paper);
+const splatMesh = new THREE.Mesh(paperGeo, new THREE.MeshStandardMaterial({ map: splatTex, transparent: true, roughness: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+splatMesh.receiveShadow = true; splatMesh.renderOrder = 1; scene.add(splatMesh);
+// rodillos del rollo
+const lacq = new THREE.MeshStandardMaterial({ color: 0x3a120c, roughness: 0.3 }), gold = new THREE.MeshStandardMaterial({ color: 0xc89a3a, roughness: 0.35, metalness: 0.7 });
+for (const sx of [-1, 1]) { const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 25.5, 24), lacq); rl.rotation.x = Math.PI / 2; rl.position.set(sx * 20.3, 0.3, 0); rl.castShadow = rl.receiveShadow = true; scene.add(rl);
+  for (const sz of [-1, 1]) { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.7, 20), gold); k.rotation.x = Math.PI / 2; k.position.set(sx * 20.3, 0.3, sz * 13.1); k.castShadow = true; scene.add(k); } }
+// piedra de tinta (tu tintero: su nivel es tu tinta)
+const stone = new THREE.Group(); stone.position.set(-13, 0, 15.6); scene.add(stone);
+{ const b = new THREE.Mesh(new THREE.BoxGeometry(7, 0.9, 4), new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.55 })); b.position.y = 0.2; b.castShadow = b.receiveShadow = true; stone.add(b);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.18, 8, 32), new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.5 })); rim.rotation.x = Math.PI / 2; rim.position.set(-1.5, 0.66, 0); stone.add(rim); }
+const inkPool = new THREE.Mesh(new THREE.CircleGeometry(1.4, 32), new THREE.MeshPhysicalMaterial({ color: 0x060914, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.05 }));
+inkPool.rotation.x = -Math.PI / 2; inkPool.position.set(-1.5, 0.66, 0); stone.add(inkPool);
+// vela (luz cálida fuerte del escenario)
+const candle = new THREE.Group(); candle.position.set(-23.5, 0, -12); scene.add(candle);
+{ const c = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 3, 16), new THREE.MeshStandardMaterial({ color: 0xf2e6cc, roughness: 0.6 })); c.position.y = 1.3; c.castShadow = true; candle.add(c);
+  const d = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.3, 20), gold); d.position.y = -0.1; candle.add(d); }
+const flame = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0xffa030, emissiveIntensity: 4 }));
+flame.scale.set(1, 2.2, 1); flame.position.y = 3.2; candle.add(flame);
+const candleLight = new THREE.PointLight(0xffa050, 60, 45, 1.6); candleLight.position.set(0, 4, 0); candle.add(candleLight);
+// tarro de pasta de sello y gran sello del maestro
+{ const t = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.8, 24), new THREE.MeshStandardMaterial({ color: 0xc8341c, roughness: 0.4 })); t.position.set(14, 0.15, -15.4); t.castShadow = true; scene.add(t);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.12, 24), new THREE.MeshStandardMaterial({ color: 0x8a1c0c, roughness: 0.6 })); lid.position.set(14, 0.6, -15.4); scene.add(lid);
+  const s = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 1.4), new THREE.MeshStandardMaterial({ color: 0xd9cdb0, roughness: 0.5 })); s.position.set(18, 0.95, -15.6); s.castShadow = true; scene.add(s);
+  const k = new THREE.Mesh(new THREE.SphereGeometry(0.6, 14, 10), new THREE.MeshStandardMaterial({ color: 0xd9cdb0, roughness: 0.5 })); k.position.set(18, 2.4, -15.6); k.castShadow = true; scene.add(k);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 0.75, 1.3, 20), new THREE.MeshStandardMaterial({ color: 0xece4d2, roughness: 0.25 })); cup.position.set(23.5, 0.4, 12); cup.castShadow = true; scene.add(cup);
+  const tea = new THREE.Mesh(new THREE.CircleGeometry(0.85, 20), new THREE.MeshStandardMaterial({ color: 0x6b7a3a, roughness: 0.1 })); tea.rotation.x = -Math.PI / 2; tea.position.set(23.5, 1.0, 12); scene.add(tea); }
+// pinceles de repuesto en su soporte
+function makeBrush(handleCol, tipCol, tassel) {
+  const g = new THREE.Group();
+  const outline = new THREE.MeshBasicMaterial({ color: 0x080606, side: THREE.BackSide });
+  const hg = new THREE.CylinderGeometry(0.11, 0.14, 3.4, 12); hg.translate(0, 2.25, 0);
+  const tg = new THREE.ConeGeometry(0.24, 0.75, 14); tg.rotateX(Math.PI); tg.translate(0, 0.38, 0);
+  const fg = new THREE.CylinderGeometry(0.17, 0.2, 0.3, 12); fg.translate(0, 0.85, 0);
+  const tipMat = new THREE.MeshStandardMaterial({ color: tipCol, roughness: 0.15 });
+  const parts = [[hg, new THREE.MeshStandardMaterial({ color: handleCol, roughness: 0.45 })], [tg, tipMat], [fg, gold]];
+  for (const [geo, mat] of parts) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); const o = new THREE.Mesh(geo, outline); o.scale.setScalar(1.12); g.add(o); }
+  for (let i = 0; i < 3; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.03, 6, 14), new THREE.MeshStandardMaterial({ color: 0x5a4020 })); ring.rotation.x = Math.PI / 2; ring.position.y = 1.6 + i * 0.9; g.add(ring); }
+  if (tassel) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0xd8432a, roughness: 0.8 })); t.position.set(0.15, 3.65, 0); t.rotation.z = 0.5; g.add(t);
+    const kn = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), gold); kn.position.y = 4.0; g.add(kn); }
+  g.userData.tip = tipMat; return g;
+}
+const pBrush = makeBrush(0xc9a86a, 0x0d1630, false); scene.add(pBrush);
+const aBrush = makeBrush(0x2a0c08, 0xb02a14, true); scene.add(aBrush);
+for (let i = 0; i < 2; i++) { const b = makeBrush(i ? 0x8a6a40 : 0xc9a86a, 0x151515, false); b.rotation.z = Math.PI / 2; b.position.set(-3 + i * 1.1, 0.25, 15.3 + i * 0.7); b.scale.setScalar(0.9); scene.add(b); }
+// campamentos
+const camps3 = [];
+for (const side of [1, -1]) {
+  const g = new THREE.Group(); g.position.set(-side * CAMPX, heightAt(-side * CAMPX, 0), 0); scene.add(g);
+  const col = side > 0 ? 0x2c4fb0 : 0xc8341c;
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 2.6), new THREE.MeshStandardMaterial({ color: 0xefe2c2, roughness: 0.85 })); wall.position.y = 0.7; wall.castShadow = wall.receiveShadow = true; g.add(wall);
+  const roofM = new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, emissive: col, emissiveIntensity: 0 });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.6, 4), roofM); roof.rotation.y = Math.PI / 4; roof.position.y = 2.2; roof.castShadow = true; g.add(roof);
+  const roof2 = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.1, 4), roofM); roof2.rotation.y = Math.PI / 4; roof2.position.y = 3.2; roof2.castShadow = true; g.add(roof2);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.5, 6), lacq); pole.position.set(-side * 1.6, 2.25, 1.6); g.add(pole);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.8, 6, 1), new THREE.MeshStandardMaterial({ map: flagTexture(side > 0 ? '#2c4fb0' : '#c8341c'), side: THREE.DoubleSide, roughness: 0.8 }));
+  flag.position.set(-side * 1.6 + 0.48 * -side, 3.4, 1.6); flag.castShadow = true; g.add(flag);
+  camps3.push({ g, roofM, flag, base: g.position.clone() });
+}
+// sellos de las colinas
+const sealM = { 0: new THREE.MeshStandardMaterial({ color: 0xcfc3a6, roughness: 0.5 }), 1: new THREE.MeshStandardMaterial({ color: 0x2c4fb0, roughness: 0.35, emissive: 0x1a3aa0, emissiveIntensity: 0.25 }), '-1': new THREE.MeshStandardMaterial({ color: 0xc8341c, roughness: 0.35, emissive: 0xa02010, emissiveIntensity: 0.25 }) };
+const seals3 = SEALS.map(s => {
+  const g = new THREE.Group(); const y = heightAt(s.x, s.z); g.position.set(s.x, y, s.z); scene.add(g);
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x5a5a55, roughness: 0.8 })); ped.position.y = 0.25; ped.castShadow = ped.receiveShadow = true; g.add(ped);
+  const tok = new THREE.Group(); tok.position.y = 1.6; g.add(tok);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 0.9), sealM[0]); body.castShadow = true; tok.add(body);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), sealM[0]); knob.position.y = 0.7; knob.castShadow = true; tok.add(knob);
+  const ringBase = new THREE.Mesh(new THREE.RingGeometry(P.sealR - 0.08, P.sealR, 48), new THREE.MeshBasicMaterial({ color: 0x3a3530, transparent: true, opacity: 0.45, depthWrite: false }));
+  ringBase.rotation.x = -Math.PI / 2; ringBase.position.y = 0.06; g.add(ringBase);
+  const prog = new THREE.Mesh(new THREE.RingGeometry(P.sealR - 0.22, P.sealR, 48, 1, 0, 0.01), new THREE.MeshBasicMaterial({ color: 0x2c4fb0, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+  prog.rotation.x = -Math.PI / 2; prog.position.y = 0.08; g.add(prog);
+  return { g, tok, body, knob, prog, lastP: 0, owner: 0, bob: Math.random() * 6 };
+});
+// ---- soldados (instancias) ----
+const MAXU = 120;
+const bodyGeo = (() => {
+  const robe = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(0.3, 0), new THREE.Vector2(0.24, 0.22), new THREE.Vector2(0.15, 0.5), new THREE.Vector2(0.11, 0.62), new THREE.Vector2(0, 0.64)], 10);
+  const head = new THREE.SphereGeometry(0.14, 10, 8); head.translate(0, 0.74, 0);
+  const spear = new THREE.CylinderGeometry(0.025, 0.025, 1.3, 5); spear.rotateX(0.25); spear.translate(0.22, 0.6, 0.08);
+  const tip = new THREE.ConeGeometry(0.06, 0.2, 5); tip.rotateX(0.25); tip.translate(0.22, 1.28, 0.25);
+  return mergeGeometries([robe, head, spear, tip].map(g => g.toNonIndexed()));
+})();
+const hatGeo = new THREE.ConeGeometry(0.36, 0.2, 12); hatGeo.translate(0, 0.9, 0);
+const uBody = new THREE.InstancedMesh(bodyGeo, new THREE.MeshStandardMaterial({ roughness: 0.35 }), MAXU);
+const uHat = new THREE.InstancedMesh(hatGeo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), MAXU);
+for (const m of [uBody, uHat]) { m.castShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, COL.white); m.count = 0; m.frustumCulled = false; scene.add(m); }
+const ringGeo = new THREE.RingGeometry(0.34, 0.5, 18); ringGeo.rotateX(-Math.PI / 2);
+const uRing = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x3d6be0, transparent: true, opacity: 0.85, depthWrite: false }), MAXU);
+uRing.count = 0; uRing.frustumCulled = false; uRing.renderOrder = 3; scene.add(uRing);
+// ---- partículas de tinta ----
+const MAXPART = 500;
+const partMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshStandardMaterial({ roughness: 0.15 }), MAXPART);
+partMesh.setColorAt(0, COL.white); partMesh.count = 0; partMesh.frustumCulled = false; partMesh.castShadow = true; scene.add(partMesh);
+const parts = [];
+function spray(x, y, z, col, n, spd = 5, dx = 0, dz = 0, paint = 0.5, size = 1) {
+  for (let i = 0; i < n && parts.length < MAXPART; i++) {
+    const a = Math.random() * TAU, s = spd * rand(0.4, 1);
+    parts.push({ x, y, z, vx: Math.cos(a) * s + dx * spd * 0.7, vy: rand(2, 6), vz: Math.sin(a) * s + dz * spd * 0.7, life: rand(0.4, 0.9), s: size * rand(0.7, 1.5), col, paint: Math.random() < paint });
+  }
+}
+// ---- trazos: cintas con textura de pincel ----
+const MAXSP = 400, strokeMeshes = new Map();
+const strokeIdx = []; for (let i = 0; i < MAXSP - 1; i++) { const a = i * 2; strokeIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+function strokeMesh(s) {
+  let m = strokeMeshes.get(s.id); if (m) return m;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXSP * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(MAXSP * 4), 2).setUsage(THREE.DynamicDrawUsage));
+  const nrm = new Float32Array(MAXSP * 6); for (let i = 0; i < MAXSP * 2; i++) nrm[i * 3 + 1] = 1; geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setIndex(strokeIdx);
+  const col = s.side > 0 ? 0x101a3a : (s.kind === 'dragon' ? 0x9a1a0a : 0xc8301a);
+  const mat = new THREE.MeshStandardMaterial({ color: col, alphaMap: brushTex, transparent: true, roughness: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  m = new THREE.Mesh(geo, mat); m.renderOrder = 2; m.frustumCulled = false; m.receiveShadow = true; m.userData.ver = -1; m.userData.col = new THREE.Color(col);
+  scene.add(m); strokeMeshes.set(s.id, m); return m;
+}
+function updateStrokeGeo(m, s) {
+  const pts = s.pts, n = Math.min(pts.length, MAXSP); if (n < 2) { m.geometry.setDrawRange(0, 0); return; }
+  const pos = m.geometry.attributes.position.array, uv = m.geometry.attributes.uv.array; let L = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    if (i) L += dist(pts[i - 1], pts[i]);
+    const taper = Math.min(1, (i + 1) / 4) * (s.done ? Math.min(1, (n - i) / 5) : 1);
+    const hw = pts[i].w * 0.8 * taper * (s.kind === 'dragon' ? 1.4 : 1), y = heightAt(pts[i].x, pts[i].z) + 0.05;
+    pos.set([pts[i].x - tz * hw, y, pts[i].z + tx * hw, pts[i].x + tz * hw, y, pts[i].z - tx * hw], i * 6);
+    uv.set([L * 0.25, 0, L * 0.25, 1], i * 4);
+  }
+  m.geometry.attributes.position.needsUpdate = true; m.geometry.attributes.uv.needsUpdate = true;
+  m.geometry.setDrawRange(0, (n - 1) * 6);
+}
+// anillos de defensa (círculos activos)
+const wardMeshes = new Map();
+// hover del pincel: radio de reclutamiento
+const hoverRing = new THREE.Mesh(new THREE.RingGeometry(P.pickR - 0.07, P.pickR + 0.07, 72), new THREE.MeshBasicMaterial({ color: 0x2c4fb0, transparent: true, opacity: 0.4, depthWrite: false }));
+hoverRing.rotation.x = -Math.PI / 2; hoverRing.renderOrder = 3; scene.add(hoverRing);
+// guía fantasma de la práctica
+const ghostMat = new THREE.LineDashedMaterial({ color: 0x2c4fb0, dashSize: 0.5, gapSize: 0.35, transparent: true, opacity: 0.9 });
+let ghost = null;
+function setGhost(pts) {
+  if (ghost) { scene.remove(ghost); ghost.geometry.dispose(); ghost = null; }
+  if (!pts) return;
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p.x, heightAt(p.x, p.z) + 0.15, p.z)));
+  ghost = new THREE.Line(g, ghostMat); ghost.computeLineDistances(); scene.add(ghost);
+}
+// sello que cae al capturar
+const stampMeshes = [1, -1].map(side => {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 2.4), new THREE.MeshStandardMaterial({ color: side > 0 ? 0x1f3d94 : 0xc8341c, roughness: 0.4 })); base.position.y = 0.55; base.castShadow = true; g.add(base);
+  const h = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.0, 1.7), new THREE.MeshStandardMaterial({ color: 0xd9cdb0, roughness: 0.5 })); h.position.y = 1.9; h.castShadow = true; g.add(h);
+  const k = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 10), new THREE.MeshStandardMaterial({ color: 0xd9cdb0, roughness: 0.5 })); k.position.y = 3.2; k.castShadow = true; g.add(k);
+  g.visible = false; scene.add(g); return g;
+});
+const stamps = []; // animaciones activas
+function dropStamp(x, z, side, seal) { stamps.push({ x, z, side, t: 0, hit: false, seal, m: stampMeshes[side > 0 ? 0 : 1] }); }
+// dragón de tinta
+const dragon3 = (() => {
+  const g = new THREE.Group(); g.visible = false; scene.add(g);
+  const ink = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 0.12, emissive: 0x2a0505, emissiveIntensity: 0.4 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xd8432a, roughness: 0.4 });
+  const head = new THREE.Group(); g.add(head);
+  const sn = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 1.8), ink); sn.position.z = 0.5; sn.castShadow = true; head.add(sn);
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.25, 1.4), red); jaw.position.set(0, -0.4, 0.6); head.add(jaw);
+  for (const sx of [-1, 1]) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.15, 1.3, 6), red); h.position.set(sx * 0.35, 0.6, -0.4); h.rotation.x = -0.9; h.rotation.z = sx * -0.3; head.add(h);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffd040, emissive: 0xffb020, emissiveIntensity: 5 })); e.position.set(sx * 0.4, 0.22, 0.9); head.add(e);
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.01, 2.2, 4), ink); w.position.set(sx * 0.45, -0.1, 1.6); w.rotation.z = sx * 1.2; w.rotation.x = 0.5; head.add(w); }
+  const NS = 18, seg = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 10), ink, NS), spk = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.6, 5), red, NS);
+  seg.castShadow = spk.castShadow = true; seg.frustumCulled = spk.frustumCulled = false; g.add(seg); g.add(spk);
+  return { g, head, seg, spk, NS };
+})();
+
+// ---- cámara ----
+const camT = new THREE.Vector3(0, 0, -1.3);
+const camDir = new THREE.Vector3(0, Math.sin(58 * Math.PI / 180), Math.cos(58 * Math.PI / 180));
+let camDist = 40, camZoom = 1, camSwoop = 0;
+function fitCamera() {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  const tv = Math.tan(camera.fov * Math.PI / 360), th = tv * camera.aspect;
+  const dW = 23.5 / th, dH = 18.2 / tv * 0.82;
+  camDist = Math.max(dW, dH);
+}
+fitCamera();
+
+// ================= Gestor único de textos =================
+const $ = id => document.getElementById(id);
+const _v = new THREE.Vector3();
+function toScreen(x, y, z) { _v.set(x, y, z).project(camera); return { x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, ok: _v.z < 1 }; }
+const rectOf = el => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+const ov = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+const TXT = {
+  q: [], cur: null, curT: 0, pops: [], sayT: 0, sayCd: 0,
+  banner(t, s = '', cls = '', dur = 1.4, prio = 1) { if (SIM || this.mute) return; this.q = this.q.filter(b => b.prio >= prio || b.t !== t); this.q.push({ t, s, cls, dur: Math.min(1.5, dur), prio }); this.q.sort((a, b) => b.prio - a.prio); if (this.q.length > 3) this.q.length = 3; },
+  pop(txt, x, y, z, color = '#fff', size = 1, key = null, val = 0) {
+    if (SIM || this.mute) return;
+    if (key) { const e = this.pops.find(p => p.key === key && p.t < 0.6); if (e) { e.val += val; e.el.textContent = e.fmt(e.val); e.t = 0.05; e.w = 0; e.x = x; e.y = y; e.z = z; return; } }
+    if (this.pops.length >= 3) { const o = this.pops.shift(); o.el.remove(); }
+    const el = document.createElement('div'); el.className = 'ft'; el.style.color = color; el.style.fontSize = `calc(var(--u)*${1.7 * size})`;
+    const fmt = key && typeof txt === 'function' ? txt : null; el.textContent = fmt ? fmt(val) : txt;
+    $('floats').appendChild(el);
+    this.pops.push({ el, x, y, z, t: 0, life: 1.0, key, val, fmt: fmt || (() => txt), w: 0, h: 0 });
+  },
+  say(text, face = 'idle', force = false) {
+    if (SIM || this.mute || (!force && this.sayCd > 0)) return;
+    $('say').textContent = '«' + text + '»'; $('say').classList.add('on'); this.sayT = 2.6; this.sayCd = 3.5; setFace(face, 1.6);
+  },
+  update(dt) {
+    // carteles: uno a la vez, franja superior
+    if (this.cur) { this.curT -= dt; if (this.curT <= 0) { this.cur = null; $('big').classList.remove('on'); this.gap = 0.18; } }
+    if (this.gap > 0) this.gap -= dt;
+    else if (!this.cur && this.q.length) { const b = this.cur = this.q.shift(); this.curT = b.dur; $('bigT').textContent = b.t; $('bigS').textContent = b.s; $('big').className = 'on ' + b.cls; }
+    if (this.sayT > 0) { this.sayT -= dt; if (this.sayT <= 0) $('say').classList.remove('on'); }
+    if (this.sayCd > 0) this.sayCd -= dt;
+    // popups: proyectados desde 3D, sin solaparse con nada
+    const blocked = [];
+    for (const id of ['board', 'por', 'ink']) { const e = $(id); if (document.body.classList.contains('ingame')) blocked.push(rectOf(e)); }
+    for (const id of ['big', 'say', 'tut']) { const e = $(id); if (e.classList.contains('on')) blocked.push(rectOf(e)); }
+    if (!$('help').classList.contains('off') && document.body.classList.contains('ingame')) blocked.push(rectOf($('help')));
+    if ($('bn').style.display === 'block') blocked.push(rectOf($('bn')));
+    for (let i = this.pops.length - 1; i >= 0; i--) { const p = this.pops[i]; p.t += dt; if (p.t > p.life) { p.el.remove(); this.pops.splice(i, 1); } }
+    const placed = [];
+    for (const p of this.pops) {
+      if (!p.w) { p.w = p.el.offsetWidth; p.h = p.el.offsetHeight; }
+      const s = toScreen(p.x, p.y, p.z); let x = clamp(s.x - p.w / 2, 4, innerWidth - p.w - 4), y = clamp(s.y - p.h - p.t * 40, 4, innerHeight - p.h - 4);
+      for (let k = 0; k < 8; k++) { const r = { l: x, r: x + p.w, t: y, b: y + p.h }; const hit = [...blocked, ...placed].find(o => ov(r, o)); if (!hit) break; y = hit.b + 3; if (y + p.h > innerHeight - 4) { y = hit.t - p.h - 3; x = clamp(x + (k % 2 ? 40 : -40), 4, innerWidth - p.w - 4); } }
+      placed.push({ l: x, r: x + p.w, t: y, b: y + p.h });
+      const a = p.t < 0.08 ? 0.4 + p.t / 0.08 * 0.6 : Math.max(0, 1 - (p.t - 0.6) / 0.4);
+      p.el.style.opacity = a; p.el.style.transform = `translate(${x | 0}px,${y | 0}px)`;
+    }
+    this.placed = placed; this.blocked = blocked;
+  },
+  clear() { for (const p of this.pops) p.el.remove(); this.pops = []; this.q = []; this.cur = null; $('big').classList.remove('on'); $('say').classList.remove('on'); }
+};
+let faceT = 0;
+function setFace(f, t = 1.2) { if (SIM) return; $('por').dataset.f = f; faceT = t; if (f === 'angry' || f === 'sad') { $('por').classList.remove('shake'); void $('por').offsetWidth; $('por').classList.add('shake'); } }
+const LINES = {
+  start: [['¡Maestro, mire cómo pinto!', 'Mi trazo será recto… creo.'], ['Un buen trazo no se corrige.', 'La tinta revela la intención.'], ['Ahora verás un dragón.', 'Mi última hoja. Tu última batalla.']],
+  capture: ['Este sello es mío.', 'Tu pincel tiembla.', 'Rojo sobre crema. Precioso.', '¡Lo estampé!'],
+  lost: ['Hmm… trazo aceptable.', '¡Mi sello!', 'No esperaba esa pincelada.'],
+  feint: ['¿Lo viste venir?', 'El primer trazo era mentira.', 'Mira dónde no miras.'],
+  dragon: ['¡Despierta, dragón!', 'Un trazo, mil colmillos.'],
+  retreat: ['Retirada… por ahora.', 'Un sabio sabe secar el pincel.'],
+  win: ['La tinta no miente.', 'Vuelve cuando tu mano no tiemble.'],
+  lose: ['Me inclino ante tu pincel.', 'Has pintado mejor que yo.']
+};
+const pick = a => a[(Math.random() * a.length) | 0];
+
+// ================= Eventos de la lógica → juice =================
+let lastHitSnd = 0, lastStop = 0;
+const PC = '#14213f', AC = '#c8341c';
+function handleEvents() {
+  TXT.mute = G.mode === 'title';
+  for (const e of G.ev) {
+    const y0 = e.x !== undefined ? heightAt(e.x, e.z) : 0;
+    switch (e.type) {
+      case 'hit': {
+        spray(e.x, y0 + 0.5, e.z, e.side > 0 ? COL.pBody : COL.aBody, 4, 3.5, e.dx, e.dz, 0.4, 0.8);
+        const now = performance.now(); if (now - lastHitSnd > 45) { lastHitSnd = now; SFX.noise(0.05, 0.12, 2200, 'bandpass'); SFX.tone(SFX.vary(e.side > 0 ? 340 : 420), 150, 0.06, 'square', 0.04); }
+        break; }
+      case 'kill': {
+        const col = e.side > 0 ? COL.pBody : COL.aBody;
+        spray(e.x, y0 + 0.6, e.z, col, e.cause === 'dragon' ? 14 : 11, 5.5, e.dx, e.dz, 0.7, 1.2);
+        paintSplat(e.x, e.z, rand(0.35, 0.55), e.side > 0 ? PC : AC, 0.85, e.dx, e.dz);
+        SFX.noise(0.18, 0.28, 650); SFX.tone(SFX.vary(e.side > 0 ? 160 : 200), 60, 0.2, 'triangle', 0.14);
+        const now = performance.now();
+        if (e.by > 0 && e.side < 0) {
+          if (now - lastStop > 260) { J.stop(30); lastStop = now; }
+          J.shake(0.08, e.dx, e.dz);
+          SFX.tone(440 * Math.pow(2, Math.min(12, e.combo - 1) / 12), 880, 0.09, 'triangle', 0.08);
+          TXT.pop(v => '+' + v + (e.combo >= 3 ? '  racha ×' + e.combo : ''), e.x, y0 + 1.4, e.z, e.combo >= 3 ? '#9fb8ff' : '#ffe6c8', e.combo >= 3 ? 1.25 : 1, 'k', 10 * Math.min(5, e.combo));
+        } else if (e.side > 0) { J.shake(e.cause === 'dragon' ? 0.12 : 0.05, e.dx, e.dz); }
+        break; }
+      case 'capture': {
+        dropStamp(e.x, e.z, e.side, e.seal);
+        TXT.banner(e.side > 0 ? '¡SELLO CAPTURADO!' : 'SELLO PERDIDO', e.side > 0 ? 'estampado en tinta azul' : 'el maestro estampa su bermellón', e.side > 0 ? '' : 'red', 1.3, 2);
+        if (e.side < 0) setFace('laugh', 1.5);
+        break; }
+      case 'lost': { TXT.pop(e.side > 0 ? 'sello neutralizado' : '¡sello neutralizado!', e.x, y0 + 2.6, e.z, e.side > 0 ? '#ffb19c' : '#9fb8ff', 0.9); SFX.tone(320, 160, 0.35, 'triangle', 0.15); break; }
+      case 'campHit': { const c = camps3[e.side > 0 ? 0 : 1]; c.hit = 0.2; spray(e.x, 1.5, e.z, e.side > 0 ? COL.pHat : COL.aBody, 3, 4, 0, 0, 0.3); if (performance.now() - lastHitSnd > 60) { lastHitSnd = performance.now(); SFX.noise(0.08, 0.2, 500); } if (e.side < 0) J.shake(0.04); break; }
+      case 'spawn': break;
+      case 'retreat': {
+        const yy = heightAt(e.x, e.z);
+        spray(e.x, yy + 0.3, e.z, e.side > 0 ? COL.pHat : COL.aBody, 6, 3, 0, 0, 0.2, 0.7);
+        if (e.side > 0) { TXT.pop(e.n ? '¡Retirada! ×' + e.n : 'nadie a quien retirar', e.x, yy + 1.4, e.z, '#cfdcff', 0.95); SFX.tone(600, 300, 0.15, 'sine', 0.1); }
+        else TXT.pop('retirada roja', e.x, yy + 1.4, e.z, '#ffb19c', 0.85);
+        break; }
+      case 'circle': { if (e.side > 0) { SFX.pad(523, 0.6, 0.08, 'sine'); SFX.pad(784, 0.6, 0.06, 'sine', 0.05); } break; }
+      case 'order': {
+        TXT.pop((e.kind === 'circle' ? '◯ defender ×' : '→ ×') + e.n, e.x, heightAt(e.x, e.z) + 1.4, e.z, '#cfdcff', 1);
+        SFX.tone(SFX.vary(520), 700, 0.08, 'triangle', 0.08); break; }
+      case 'noTroops': TXT.pop('Empieza el trazo junto a tus soldados', e.x, heightAt(e.x, e.z) + 1.4, e.z, '#ffd2c4', 0.85); SFX.tone(200, 150, 0.15, 'square', 0.05); break;
+      case 'noInk': TXT.pop('¡Sin tinta!', e.x, heightAt(e.x, e.z) + 1.4, e.z, '#ffd2c4', 1); SFX.tone(180, 120, 0.2, 'square', 0.06); break;
+      case 'aiDraw': setFace('think', 1.0); break;
+      case 'say': { const L = LINES[e.key]; if (!L) break; const t = e.key === 'start' ? pick(L[G.bi]) : pick(L);
+        TXT.say(t, { capture: 'laugh', lost: 'angry', feint: 'laugh', dragon: 'angry', retreat: 'sad', win: 'laugh', lose: 'sad', start: 'idle' }[e.key], e.key === 'dragon' || e.key === 'start'); break; }
+      case 'dragonDraw': TXT.banner('¡DRAGÓN DE TINTA!', 'Rodea a tus tropas con un círculo para protegerlas', 'red', 1.5, 3); SFX.tone(70, 40, 0.8, 'sawtooth', 0.12); break;
+      case 'dragonGo': J.shake(0.35); SFX.tone(110, 40, 1.1, 'sawtooth', 0.25); SFX.noise(1.0, 0.3, 300); break;
+      case 'dragonEnd': spray(e.x, 1, e.z, COL.aHat, 22, 7, 0, 0, 0.7, 1.4); paintSplat(e.x, e.z, 1.1, AC, 0.8); SFX.noise(0.4, 0.3, 500); if (e.kills) TXT.pop('el dragón se llevó ' + e.kills, e.x, 2, e.z, '#ffb19c', 0.95); break;
+      case 'intro': {
+        const C = G.C; TXT.clear();
+        TXT.banner('BATALLA ' + (G.bi + 1) + ' · ' + C.title, C.ap ? 'el aprendiz del maestro empuña el pincel' : (C.dragon ? 'el maestro guarda un último trazo' : 'el maestro calígrafo en persona'), G.bi === 2 ? 'red' : '', 1.5, 3);
+        $('por').classList.toggle('ap', !!C.ap); $('porNm').textContent = C.name; $('aiNm').textContent = C.ap ? 'APRENDIZ' : 'MAESTRO';
+        TXT.sayCd = 0; G.ev.push({ type: 'say', key: 'start' });
+        introStamp = 0.45; camSwoop = 1; break; }
+      case 'prac': TXT.banner('PRÁCTICA', '10 segundos · ESPACIO para saltarla', 'gold', 1.4, 2); break;
+      case 'pracOk': TXT.pop('¡Bien!', -8, 2, 0, '#9fb8ff', 1.2); SFX.tone(660, 990, 0.12, 'triangle', 0.1); break;
+      case 'go': TXT.banner('¡A PINTAR!', '2 de 3 sellos · ' + P.battleTime + ' s', '', 1.2, 2); SFX.tone(392, 784, 0.25, 'triangle', 0.15); SFX.noise(0.2, 0.25, 300); if (helpT === 0 && !helpShown) { helpShown = true; helpT = performance.now(); $('help').classList.remove('off'); } break;
+      case 'battleEnd': {
+        J.slow(1300, 0.25); J.shake(0.3);
+        TXT.banner(e.win ? 'VICTORIA' : 'DERROTA', e.why === 'camp' ? (e.win ? 'campamento rival arrasado' : 'tu campamento ha caído') : e.why === 'seals' ? 'por sellos al acabar el tiempo' : 'empate de sellos: decide el ejército', e.win ? 'gold' : 'red', 1.5, 4);
+        TXT.sayCd = 0; TXT.say(pick(e.win ? LINES.lose : LINES.win), e.win ? 'sad' : 'laugh', true);
+        if (e.win) { SFX.pad(392, 1.6, 0.1); SFX.pad(494, 1.6, 0.08, 'triangle', 0.1); SFX.pad(587, 1.6, 0.08, 'triangle', 0.2); } else { SFX.tone(220, 80, 1.0, 'sawtooth', 0.12); }
+        break; }
+    }
+  }
+  G.ev.length = 0;
+}
+let introStamp = 0, helpT = 0, helpShown = false;
+
+// ================= Entrada =================
+const ray = new THREE.Raycaster(), mouseN = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3);
+const M = { x: 0, z: 0, sx: 0, sy: 0, over: false, lastT: 0, lx: 0, lz: 0, has: false };
+function worldAt(cx, cy) {
+  mouseN.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(mouseN, camera);
+  const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(plane, p)) return null;
+  // corrección por el relieve (dos iteraciones)
+  for (let i = 0; i < 2; i++) { plane.constant = -heightAt(p.x, p.z); ray.ray.intersectPlane(plane, p); } plane.constant = -0.3;
+  return p;
+}
+const canOrder = () => G.mode === 'play' || G.mode === 'prac';
+function onDown(e) {
+  if (window.labPaused || isUi(e)) return;
+  if (G.mode === 'title') { start(); return; }
+  if (G.mode === 'inter') { nextBattle(); return; }
+  if (!canOrder()) return;
+  const p = worldAt(e.clientX, e.clientY); if (!p) return;
+  M.x = p.x; M.z = p.z;
+  if (e.button === 2) { retreatAt(1, p.x, p.z); return; }
+  if (e.button !== 0) return;
+  if (Math.abs(p.x) > P.bx + 0.5 || Math.abs(p.z) > P.bz + 0.5) return;
+  if (G.ink[0] < 2) { emit('noInk', { x: p.x, z: p.z }); return; }
+  G.cur = newStroke(1, clamp(p.x, -P.bx, P.bx), clamp(p.z, -P.bz, P.bz)); M.lastT = performance.now(); M.lx = p.x; M.lz = p.z; G.cur.wNow = P.wMax * 0.8;
+}
+function onMove(e) {
+  M.sx = e.clientX; M.sy = e.clientY; M.has = true;
+  const p = worldAt(e.clientX, e.clientY); if (!p) { M.over = false; return; }
+  M.x = p.x; M.z = p.z; M.over = Math.abs(p.x) < P.bx + 1 && Math.abs(p.z) < P.bz + 1;
+  const s = G.cur; if (!s || window.labPaused) return;
+  const now = performance.now(), dtm = Math.max(1, now - M.lastT) / 1000;
+  const x = clamp(p.x, -P.bx, P.bx), z = clamp(p.z, -P.bz, P.bz);
+  const last = s.pts[s.pts.length - 1], d = Math.hypot(x - last.x, z - last.z);
+  if (d < P.ptStep) return;
+  const spd = Math.hypot(x - M.lx, z - M.lz) / dtm; M.lx = x; M.lz = z; M.lastT = now;
+  const wT = lerp(P.wMax, P.wMin, clamp((spd - P.spdThick) / (P.spdThin - P.spdThick), 0, 1));
+  s.wNow = lerp(s.wNow, wT, 0.35);
+  // subdivide para mantener puntos regulares
+  const n = Math.ceil(d / P.ptStep);
+  for (let i = 1; i <= n; i++) { if (!strokeAdd(s, lerp(last.x, x, i / n), lerp(last.z, z, i / n), s.wNow)) { emit('noInk', { x, z }); endPlayerStroke(); return; } }
+  if (performance.now() - (M.sndT || 0) > 55) { M.sndT = performance.now(); SFX.noise(0.07, 0.04 + 0.1 * s.wNow, 1800 + 1500 * (1 - s.wNow), 'bandpass'); }
+}
+function endPlayerStroke() { const s = G.cur; if (!s) return; G.cur = null; finishStroke(s); }
+function onUp(e) { if (e.button === 0) endPlayerStroke(); }
+renderer.domElement.addEventListener('pointerdown', onDown);
+addEventListener('pointermove', onMove);
+addEventListener('pointerup', onUp);
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (window.labPaused || isUi(e)) return;
+  if (e.code === 'KeyR') { e.preventDefault(); newGame(); return; }
+  if (e.code === 'Space') { e.preventDefault();
+    if (G.mode === 'title') start(); else if (G.mode === 'prac') endPrac(); else if (G.mode === 'inter') nextBattle(); else if (G.mode === 'end' && !G.win) retryBattle(); else if (G.mode === 'intro') G.modeT = 9; }
+});
+
+// ================= HUD =================
+const hudC = {};
+function setTxt(id, v) { if (hudC[id] !== v) { hudC[id] = v; $(id).textContent = v; } }
+function updateHud() {
+  const inG = G.mode !== 'title';
+  document.body.classList.toggle('ingame', inG);
+  if (!inG) return;
+  const ink = G.ink[0] / P.inkMax;
+  $('inkI').style.width = (ink * 100).toFixed(1) + '%';
+  const pend = G.cur ? Math.min(1, ink + 0) : ink; $('inkB').style.width = (pend * 100).toFixed(1) + '%';
+  setTxt('inkN', Math.floor(G.ink[0]));
+  $('ink').classList.toggle('low', G.ink[0] < 15);
+  setTxt('meN', G.units.filter(u => u.side > 0).length); setTxt('aiN', G.units.filter(u => u.side < 0).length);
+  $('meC').style.width = Math.max(0, G.camps[0].hp / P.campHp * 100) + '%'; $('aiC').style.width = Math.max(0, G.camps[1].hp / P.campHp * 100) + '%';
+  const tl = Math.max(0, Math.ceil(G.timeLeft)); setTxt('time', G.mode === 'prac' ? 'PRÁCTICA' : tl + ' s'); $('time').classList.toggle('low', G.mode === 'play' && tl <= 10);
+  const si = $('seals').children;
+  G.seals.forEach((s, i) => { const c = s.owner > 0 ? 'p' : s.owner < 0 ? 'a' : ''; if (hudC['s' + i] !== c) { hudC['s' + i] = c; si[i].className = c + ' pop'; } });
+  const pi = $('pips').children; for (let i = 0; i < 3; i++) { const r = RUN.results[i]; pi[i].className = r ? (r.win ? 'w' : 'l') : (i === G.bi ? 'cur' : ''); }
+}
+function showEnd() {
+  const r = RUN.results[RUN.results.length - 1], last = G.mode === 'end';
+  $('end').style.display = 'flex'; requestAnimationFrame(() => $('end').classList.remove('off'));
+  $('end').classList.toggle('lose', !r.win);
+  $('endT').textContent = last ? (r.win ? '¡EL MAESTRO SE INCLINA!' : 'DERROTA') : 'BATALLA ' + (r.bi + 1) + ' GANADA';
+  $('endSub').textContent = last ? (r.win ? 'Has ganado las tres batallas. Puntuación final: ' + RUN.score : 'Batalla ' + (r.bi + 1) + ' · ' + P.ai[r.bi].title + ' · Puntuación: ' + RUN.score) : 'Siguiente: ' + P.ai[r.bi + 1].title + ' · Puntuación: ' + RUN.score;
+  $('endTab').innerHTML = '<tr><th>BATALLA</th><th>SELLOS</th><th>BAJAS</th><th>PUNTOS</th></tr>' + RUN.results.map(x => `<tr><td class="${x.win ? 'w' : 'l'}">${x.bi + 1} · ${x.win ? 'victoria' : 'derrota'}</td><td class="n">${x.seals.filter(o => o > 0).length} de 3</td><td>${x.kills}</td><td class="n">${x.score}</td></tr>`).join('');
+  $('endR').textContent = last ? 'R para reintentar' : 'Clic o ESPACIO: siguiente batalla';
+  $('endR2').textContent = last && !r.win ? 'ESPACIO: repetir esta batalla · R: campaña desde el principio' : (last ? '' : 'R reinicia la campaña');
+}
+function hideEnd() { $('end').classList.add('off'); setTimeout(() => { if ($('end').classList.contains('off')) $('end').style.display = 'none'; }, 400); }
+
+// ================= Reinicio de visuales =================
+function resetVisuals() {
+  sg.clearRect(0, 0, splatCanvas.width, splatCanvas.height); splatDirty = true;
+  for (const [, m] of strokeMeshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } strokeMeshes.clear();
+  for (const [, m] of wardMeshes) { scene.remove(m); m.geometry.dispose(); } wardMeshes.clear();
+  parts.length = 0; stamps.length = 0; for (const m of stampMeshes) m.visible = false;
+  for (const s of seals3) { s.owner = 99; s.lastP = 99; }
+  setGhost(null); G.preview = null;
+  if (G.mode !== 'title') { $('title').classList.add('off'); hideEnd(); }
+}
+
+// ================= Bucle =================
+let acc = 0, musicT = 0, musicStep = 0;
+const PENTA = [293.66, 329.63, 392, 440, 493.88, 587.33, 659.25];
+function update(dt) {
+  acc += dt; let n = 0;
+  while (acc >= 1 / 60 && n < 6) { step(1 / 60); acc -= 1 / 60; n++; }
+  if (n >= 6) acc = 0;
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
+const pbState = { x: -13, z: 15.6, y: 2, tx: 0, tz: 0 };
+function render(dt, raw) {
+  const t = performance.now() / 1000, vdt = raw * (J.slowT > 0 ? J.slowScale : 1);
+  handleEvents();
+  // música: koto pentatónico con el reloj de audio
+  if (SFX.ctx && !SFX.muted) { const ct = SFX.ctx.currentTime; if (ct > musicT - 0.1) { if (musicT < ct) musicT = ct + 0.05; musicStep++;
+      const f = PENTA[(Math.random() * PENTA.length) | 0] * (Math.random() < 0.3 ? 0.5 : 1); if (Math.random() < 0.55) SFX.tone(f, f * 0.995, 0.7, 'triangle', 0.035, musicT - ct);
+      if (musicStep % 8 === 0) SFX.pad(146.8, 3.2, 0.035, 'sine', musicT - ct); musicT += 0.42; } }
+  // capa de manchas
+  splatT -= raw; if (splatDirty && splatT <= 0) { splatTex.needsUpdate = true; splatDirty = false; splatT = 0.12; }
+  // soldados
+  let i = 0; const prevSet = G.preview;
+  for (const u of G.units) {
+    if (i >= MAXU) break;
+    const y = heightAt(u.x, u.z), sp = Math.hypot(u.vx, u.vz), bob = sp > 0.3 ? Math.abs(Math.sin(u.walk * 4.5)) * 0.12 : Math.sin(t * 3 + u.id) * 0.015;
+    const sq = u.hitT > 0 ? 1 - u.hitT * 2 : 1, pop = Math.min(1, u.spawnT * 4), lean = sp > 0.3 ? 0.18 : 0;
+    _e.set(lean * Math.cos(0), u.face, 0, 'YXZ'); _q.setFromEuler(_e); _p.set(u.x, y + bob, u.z); _s.set(1.45 * pop * (2 - sq), 1.45 * pop * sq, 1.45 * pop * (2 - sq));
+    _m.compose(_p, _q, _s); uBody.setMatrixAt(i, _m); uHat.setMatrixAt(i, _m);
+    const fl = u.hitT > 0;
+    uBody.setColorAt(i, fl ? COL.white : (u.side > 0 ? COL.pBody : COL.aBody)); uHat.setColorAt(i, fl ? COL.white : (u.side > 0 ? COL.pHat : COL.aHat));
+    i++;
+  }
+  uBody.count = uHat.count = i; uBody.instanceMatrix.needsUpdate = uHat.instanceMatrix.needsUpdate = true;
+  if (uBody.instanceColor) uBody.instanceColor.needsUpdate = true; if (uHat.instanceColor) uHat.instanceColor.needsUpdate = true;
+  // vista previa: quién seguirá el trazo (guía permanente)
+  let previewN = 0, previewSet = [];
+  if (canOrder() && M.has && !window.labPaused) {
+    if (G.cur) { const a = G.cur.pts[0]; previewSet = pickFollowers(1, a.x, a.z, followCount(G.cur.pts.length > 2 ? avgW(G.cur) : G.cur.wNow)); }
+    else if (M.over) previewSet = pickFollowers(1, M.x, M.z, P.folMax);
+    previewN = previewSet.length;
+  }
+  let ri = 0;
+  for (const u of previewSet) { const y = heightAt(u.x, u.z) + 0.04; _p.set(u.x, y, u.z); const k = G.cur ? 1.15 + Math.sin(t * 10) * 0.1 : 0.9; _s.set(k, 1, k); _m.compose(_p, _q.identity(), _s); uRing.setMatrixAt(ri++, _m); }
+  uRing.count = ri; uRing.instanceMatrix.needsUpdate = true; uRing.material.opacity = G.cur ? 0.95 : 0.5;
+  hoverRing.visible = canOrder() && M.over && !G.cur && !window.labPaused;
+  if (hoverRing.visible) { hoverRing.position.set(M.x, heightAt(M.x, M.z) + 0.07, M.z); hoverRing.material.opacity = 0.25 + Math.sin(t * 4) * 0.08; }
+  // etiqueta de cuántos seguirán
+  const bn = $('bn');
+  if (canOrder() && M.has && (M.over || G.cur) && !window.labPaused) {
+    const n = G.cur ? previewN : previewN;
+    bn.innerHTML = (G.cur ? '×' + n + '<small>' + (G.cur.wNow > 0.7 ? 'trazo grueso' : G.cur.wNow < 0.45 ? 'trazo fino' : 'trazo medio') + '</small>' : '×' + n + '<small>al alcance</small>');
+    bn.style.display = 'block';
+    const w = bn.offsetWidth, h = bn.offsetHeight, cands = [[M.sx + 26, M.sy - h - 30], [M.sx - w - 26, M.sy - h - 30], [M.sx + 26, M.sy + 24], [M.sx - w - 26, M.sy + 24]];
+    const bl = (TXT.blocked || []).filter(r => r);
+    let pos = cands[0]; for (const c of cands) { const r = { l: c[0], r: c[0] + w, t: c[1], b: c[1] + h }; if (c[0] > 2 && c[0] + w < innerWidth - 2 && c[1] > 2 && c[1] + h < innerHeight - 2 && !bl.some(o => ov(r, o))) { pos = c; break; } }
+    bn.style.transform = `translate(${pos[0] | 0}px,${pos[1] | 0}px)`;
+  } else bn.style.display = 'none';
+  // trazos
+  const live = new Set();
+  for (const s of G.strokes) {
+    live.add(s.id); const m = strokeMesh(s);
+    if (m.userData.ver !== s.ver || m.userData.done !== s.done) { updateStrokeGeo(m, s); m.userData.ver = s.ver; m.userData.done = s.done; }
+    const age = s.done ? s.age : 0, wet = clamp(1 - age / 0.8, 0, 1);
+    m.material.roughness = lerp(0.85, 0.08, wet);
+    m.material.opacity = s.done ? clamp(1 - (age - P.dry * 0.55) / (P.dry * 0.45), 0, 1) * (s.kind === 'feint' ? 0.75 : 1) : 1;
+    _c.copy(m.userData.col).lerp(new THREE.Color(s.side > 0 ? 0x5a6478 : 0xd88a70), (1 - wet) * 0.6); m.material.color.copy(_c);
+  }
+  for (const [id, m] of strokeMeshes) if (!live.has(id)) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); strokeMeshes.delete(id); }
+  // anillos de defensa
+  const wl = new Set();
+  for (const w of G.wards) { wl.add(w.id); let m = wardMeshes.get(w.id);
+    if (!m) { m = new THREE.Mesh(new THREE.RingGeometry(w.r - 0.12, w.r + 0.06, 64), new THREE.MeshBasicMaterial({ color: w.side > 0 ? 0x2c4fb0 : 0xc8341c, transparent: true, opacity: 0.4, depthWrite: false, alphaMap: brushTex }));
+      m.rotation.x = -Math.PI / 2; m.position.set(w.x, heightAt(w.x, w.z) + 0.09, w.z); m.renderOrder = 2; scene.add(m); wardMeshes.set(w.id, m); }
+    m.rotation.z += raw * 0.3; m.material.opacity = 0.32 + Math.sin(t * 3 + w.id) * 0.08; }
+  for (const [id, m] of wardMeshes) if (!wl.has(id)) { scene.remove(m); m.geometry.dispose(); wardMeshes.delete(id); }
+  // sellos
+  G.seals.forEach((s, k) => { const v = seals3[k];
+    if (v.owner !== s.owner && !stamps.some(st => st.seal === k && !st.hit)) { v.owner = s.owner; v.body.material = v.knob.material = sealM[s.owner]; }
+    v.tok.position.y = 1.6 + Math.sin(t * 1.6 + v.bob) * 0.15; v.tok.rotation.y += raw * 0.6;
+    if (Math.abs(v.lastP - s.prog) > 0.01) { v.lastP = s.prog; v.prog.geometry.dispose(); const a = Math.abs(s.prog) * TAU;
+      v.prog.geometry = new THREE.RingGeometry(P.sealR - 0.22, P.sealR, 48, 1, Math.PI / 2, Math.max(0.01, a)); v.prog.material.color.set(s.prog >= 0 ? 0x2c4fb0 : 0xc8341c); } });
+  // sellos que caen
+  for (let k = stamps.length - 1; k >= 0; k--) { const st = stamps[k]; st.t += vdt; const m = st.m; m.visible = true; const y0 = heightAt(st.x, st.z);
+    let y; if (st.t < 0.24) { const q = st.t / 0.24; y = y0 + 11 * (1 - q * q); m.scale.set(1, 1 + q * 0.2, 1); }
+    else { if (!st.hit) { st.hit = true; paintStamp(st.x, st.z, st.side); J.stop(110); J.shake(0.5, 0, 1);         spray(st.x, y0 + 0.4, st.z, st.side > 0 ? COL.pHat : COL.aBody, 24, 8, 0, 0, 0.6, 1.3); st.glow = 1; SFX.tone(110, 38, 0.4, 'sine', 0.7); SFX.noise(0.25, 0.5, 380); SFX.pad(330, 1.3, 0.09); SFX.pad(495, 1.3, 0.06, 'sine', 0.06);
+        if (st.seal !== undefined && st.seal >= 0) { const v = seals3[st.seal]; const so = G.seals[st.seal] ? G.seals[st.seal].owner : 0; v.owner = so; v.body.material = v.knob.material = sealM[so]; } }
+      const q = (st.t - 0.24); y = q < 0.3 ? y0 - 0.05 : y0 + (q - 0.3) * (q - 0.3) * 40; m.scale.set(1 + Math.max(0, 0.15 - q) * 2, Math.max(0.75, 1 - Math.max(0, 0.15 - q) * 2), 1 + Math.max(0, 0.15 - q) * 2); }
+    m.position.set(st.x, y, st.z);
+    if (st.t > 1.1) { m.visible = false; stamps.splice(k, 1); } }
+  if (introStamp > 0) { introStamp -= raw; if (introStamp <= 0) dropStamp(17.6, 9.6, -1, -1); }
+  // campamentos
+  camps3.forEach((c, k) => { const cm = G.camps[k]; if (c.hit > 0) c.hit -= raw; const hk = c.hit > 0 ? 1 : 0;
+    c.g.position.set(c.base.x + (hk ? rand(-0.08, 0.08) : 0), c.base.y, c.base.z); c.roofM.emissiveIntensity = hk ? 0.8 : 0;
+    const dmg = 1 - cm.hp / P.campHp; c.g.rotation.z = dmg * 0.12 * (k ? 1 : -1); c.flag.rotation.y = Math.sin(t * 3 + k) * 0.25; });
+  // dragón
+  const D = G.dragon; dragon3.g.visible = !!D;
+  if (D) { const NS = dragon3.NS;
+    for (let k = 0; k < NS; k++) { const sp = sampleAt(D.pts, Math.max(0, D.s - k * 0.85)), r = 0.85 * (1 - k / NS) + 0.2, y = heightAt(sp.x, sp.z) + 0.8 + Math.sin(t * 8 - k * 0.6) * 0.35;
+      _p.set(sp.x, y, sp.z); _s.set(r, r * 0.85, r); _m.compose(_p, _q.identity(), _s); dragon3.seg.setMatrixAt(k, _m);
+      _p.y += r * 0.9; _e.set(0, Math.atan2(sp.dx, sp.dz), 0); _q.setFromEuler(_e); _s.set(1, 1 + r, 1); _m.compose(_p, _q, _s); dragon3.spk.setMatrixAt(k, _m); }
+    dragon3.seg.instanceMatrix.needsUpdate = dragon3.spk.instanceMatrix.needsUpdate = true;
+    const hy = heightAt(D.x, D.z) + 1.3 + Math.sin(t * 8) * 0.3; dragon3.head.position.set(D.x, hy, D.z); dragon3.head.rotation.y = Math.atan2(D.dx, D.dz); dragon3.head.scale.setScalar(1.8);
+    if (Math.random() < 0.6) spray(D.x, hy, D.z, COL.aHat, 1, 2, 0, 0, 0.9, 1.2);
+    J.shake(0.012); }
+  // partículas
+  let pc = 0;
+  for (let k = parts.length - 1; k >= 0; k--) { const q = parts[k]; q.life -= vdt; q.vy -= 18 * vdt; q.x += q.vx * vdt; q.y += q.vy * vdt; q.z += q.vz * vdt;
+    const gy = heightAt(q.x, q.z) + 0.03; if (q.y < gy) { if (q.paint && Math.abs(q.x) < 20 && Math.abs(q.z) < 12) paintSplat(q.x, q.z, 0.08 * q.s, q.col === COL.pBody || q.col === COL.pHat ? PC : AC, 0.75); parts.splice(k, 1); continue; }
+    if (q.life <= 0) { parts.splice(k, 1); continue; } }
+  for (const q of parts) { if (pc >= MAXPART) break; _p.set(q.x, q.y, q.z); const s = q.s * Math.min(1, q.life * 3); _s.set(s, s * 1.4, s); _m.compose(_p, _q.identity(), _s); partMesh.setMatrixAt(pc, _m); partMesh.setColorAt(pc, q.col); pc++; }
+  partMesh.count = pc; partMesh.instanceMatrix.needsUpdate = true; if (partMesh.instanceColor) partMesh.instanceColor.needsUpdate = true;
+  // pincel del jugador
+  const drawing = !!G.cur;
+  let btx, btz, bty;
+  if (G.bot && G.mode !== 'title' && !M.has) { const ls = G.strokes.filter(s => s.side > 0).pop(); btx = ls ? ls.pts[ls.pts.length - 1].x : -13; btz = ls ? ls.pts[ls.pts.length - 1].z : 12; bty = 1.2; }
+  else if (canOrder() && M.over) { btx = M.x; btz = M.z; bty = drawing ? 0 : 0.9; }
+  else if (G.mode === 'title') { const ls = G.strokes.filter(s => s.side > 0).pop(); btx = ls ? ls.pts[ls.pts.length - 1].x : -13; btz = ls ? ls.pts[ls.pts.length - 1].z : 13; bty = 1.2; }
+  else { btx = -11.5; btz = 15.6; bty = 1.2; }
+  const fast = canOrder() && M.over;
+  const ox = pbState.x, oz = pbState.z;
+  pbState.x = fast ? btx : damp(pbState.x, btx, 10, raw); pbState.z = fast ? btz : damp(pbState.z, btz, 10, raw); pbState.y = damp(pbState.y, bty, 18, raw);
+  const vx = (pbState.x - ox) / Math.max(raw, 1e-3), vz = (pbState.z - oz) / Math.max(raw, 1e-3);
+  pbState.tx = damp(pbState.tx, clamp(-vx * 0.012, -0.5, 0.5), 10, raw); pbState.tz = damp(pbState.tz, clamp(vz * 0.012, -0.5, 0.5), 10, raw);
+  pBrush.position.set(pbState.x, heightAt(pbState.x, pbState.z) + pbState.y, pbState.z);
+  pBrush.rotation.set(-0.35 + pbState.tz, 0, -0.3 + pbState.tx);
+  const ws = drawing ? 0.8 + G.cur.wNow * 0.5 : 1; pBrush.scale.set(ws, drawing ? 0.92 : 1, ws);
+  // pincel del maestro
+  const AB = G.ai.brush, ay = AB.draw ? 0 : (AB.tapT > 0 ? 0.2 : 1.6);
+  AB.vy = damp(AB.vy || 3, ay, 14, raw);
+  aBrush.position.set(AB.x, heightAt(AB.x, AB.z) + AB.vy, AB.z); aBrush.rotation.set(-0.3, 0, 0.35 + Math.sin(t * 2) * 0.05);
+  if (AB.draw && Math.random() < 0.3) spray(AB.x, 0.4, AB.z, COL.aBody, 1, 1.5, 0, 0, 0, 0.6);
+  // tintero diegético
+  inkPool.scale.setScalar(0.25 + 0.75 * G.ink[0] / P.inkMax);
+  // vela
+  const fl = 1 + Math.sin(t * 13) * 0.06 + Math.sin(t * 31) * 0.04; candleLight.intensity = 60 * fl; flame.scale.set(1, 2.2 * fl, 1);
+  // práctica: guía fantasma
+  if (G.mode === 'prac' && G.prac) {
+    const st = PRAC[G.prac.i], mine = G.units.filter(u => u.side > 0);
+    if (ghost === null || ghost.userData.step !== G.prac.i) {
+      const c = centroid(mine);
+      if (st.k === 'path') setGhost(linePts(c, SEALS[0], 0.5)); else if (st.k === 'circle') setGhost(circlePts(c.x, c.z, 2.6)); else setGhost(circlePts(c.x, c.z, 0.9));
+      if (ghost) ghost.userData.step = G.prac.i;
+    }
+    if (ghost) ghostMat.opacity = 0.55 + Math.sin(t * 6) * 0.35;
+    $('tutT').innerHTML = st.txt + '<span class="sk">ESPACIO: saltar</span>'; $('tutB').style.width = (G.prac.t / st.max * 100).toFixed(0) + '%'; $('tut').classList.add('on');
+  } else { if (ghost) setGhost(null); $('tut').classList.remove('on'); }
+  if (helpT && performance.now() - helpT > 6000) { $('help').classList.add('off'); helpT = 0; }
+  if (faceT > 0) { faceT -= raw; if (faceT <= 0) $('por').dataset.f = 'idle'; }
+  // cámara: diorama encuadrado, intro con barrido, cierre con zoom
+  if (G.mode === 'intro') camSwoop = damp(camSwoop, 0, 2.5, raw); else camSwoop = damp(camSwoop, 0, 4, raw);
+  camZoom = damp(camZoom, G.mode === 'over' ? 0.9 : 1, 3, raw);
+  const off = J.shakeOffset();
+  const ang = camSwoop * 0.5;
+  _p.copy(camDir).applyAxisAngle(new THREE.Vector3(0, 1, 0), ang).multiplyScalar(camDist * camZoom * (1 + camSwoop * 0.25)).add(camT);
+  camera.position.set(_p.x + off.x * 2, _p.y + off.y * 2, _p.z + off.z * 2);
+  camera.lookAt(camT.x + off.x * 0.5, camT.y, camT.z + off.y * 0.5);
+  camera.rotation.z += off.roll;
+  document.body.classList.toggle('boss', !!G.dragon);
+  TXT.update(raw); updateHud();
+  composer.render();
+  if (!window.__lab.ready) window.__lab.ready = true;
+}
+addEventListener('resize', () => { fitCamera(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth, innerHeight); });
+
+// ================= Arranque =================
+demoReset();
+Object.defineProperty(window.__lab, 'G', { get() { return G; }, configurable: true });
+Object.assign(window.__lab, {
+  P, newGame, start,
+  proj: (x, z) => toScreen(x, heightAt(x, z), z),
+  debug: { simGames, setBot: b => { G.bot = b || null; }, goto: bi => { if (!RUN) RUN = { score: 0, results: [], bi }; startBattle(bi, true); document.body.classList.add('ingame'); }, stroke: (pts, w) => issueStroke(1, pts, w), ff: sec => { for (let k = 0; k < sec * 60 && G.mode !== 'inter' && G.mode !== 'end'; k++) step(1 / 60); if (G.ev.length > 400) G.ev.splice(0, G.ev.length - 400); return G.mode; } },
+  textRects: () => [...document.querySelectorAll('#big.on,#say.on,#tut.on,.ft,#help:not(.off),#bn')].filter(e => e.style.display !== 'none' && (getComputedStyle(e).opacity > 0.05 || e.classList.contains('ft')))
+    .filter(e => !(e.id === 'help' && !document.body.classList.contains('ingame')))
+    .map(e => { const r = e.getBoundingClientRect(); return { id: e.id || e.className, l: r.left, r: r.right, t: r.top, b: r.bottom }; }).filter(r => r.r - r.l > 0)
+});
+runLoop(update, render);
+</script>
+</body>
+</html>
