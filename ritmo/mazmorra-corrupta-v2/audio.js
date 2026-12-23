@@ -1,0 +1,35 @@
+// Sonido: la canción manda el reloj. Los efectos son de 8 bits hechos por código
+const AUDIO=(()=>{
+ let ac,song,src,filter,musicGain,sfx,master,t0=0,noise,ready=null,est=null,lead0=0;const LEAD=4;
+ // judge: ms que suele adelantarse o atrasarse el jugador (o su equipo). Solo corrige el juicio, no mueve la imagen
+ const state={judge:0,volume:.8};
+ function init(){
+  if(!ready){
+   ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+   master=ac.createGain();const lim=ac.createDynamicsCompressor();lim.threshold.value=-6;lim.knee.value=3;lim.ratio.value=12;lim.attack.value=.002;lim.release.value=.12;master.connect(lim);lim.connect(ac.destination);
+   filter=ac.createBiquadFilter();filter.type='lowpass';filter.frequency.value=20000;musicGain=ac.createGain();musicGain.gain.value=.8;filter.connect(musicGain);musicGain.connect(master);
+   sfx=ac.createGain();sfx.gain.value=.55;sfx.connect(master);
+   noise=ac.createBuffer(1,ac.sampleRate*.4,ac.sampleRate);const d=noise.getChannelData(0);let v=0;for(let i=0;i<d.length;i++){if(i%6===0)v=Math.random()*2-1;d[i]=v;}
+   const s=atob(SONG_B64),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);ready=ac.decodeAudioData(b.buffer).then(x=>{song=x;const c=x.getChannelData(0);let i=0;while(i<c.length&&Math.abs(c[i])<.02)i++;lead0=i<x.sampleRate?i/x.sampleRate:.1;});
+  }
+  master.gain.value=state.volume;return Promise.all([ac.resume(),ready]);
+ }
+ function play(){stop();src=ac.createBufferSource();src.buffer=song;src.connect(filter);t0=ac.currentTime+.12;src.start(t0,lead0);filter.frequency.cancelScheduledValues(0);filter.frequency.value=20000;musicGain.gain.cancelScheduledValues(0);musicGain.gain.value=.8;est=null;}
+ function stop(){if(src){try{src.stop();}catch(e){}src=null;}}
+ // Tiempo real en beats, suavizado para que imagen y música no se separen
+ function beat(dt){const real=((ac.currentTime-t0-(ac.outputLatency||ac.baseLatency||0))*RULES.BPM/60)-LEAD,adv=dt*RULES.BPM/60;est=est===null||Math.abs(real-est)>.2?real:est+adv+(real-est-adv)*.08;return est;}
+ const now=()=>((ac.currentTime-t0-(ac.outputLatency||ac.baseLatency||0)-state.judge/1000)*RULES.BPM/60)-LEAD;
+ // Aprende poco a poco el retraso de cada persona con sus aciertos
+ const learn=ms=>{state.judge=Math.max(-90,Math.min(90,state.judge+ms*.06));};
+ function tone(f,d,v=.2,f2=f,type='square',at=0){const t=ac.currentTime+at,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),t+d);a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a);a.connect(sfx);o.start(t);o.stop(t+d+.02);}
+ function burst(d,v,f=1200,type='bandpass',at=0){const t=ac.currentTime+at,s=ac.createBufferSource(),b=ac.createBiquadFilter(),a=ac.createGain();s.buffer=noise;b.type=type;b.frequency.value=f;a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(b);b.connect(a);a.connect(sfx);s.start(t);s.stop(t+d);}
+ // Fallar apaga la música hasta el siguiente acierto
+ function mute(on){if(!ac)return;const t=ac.currentTime;filter.frequency.cancelScheduledValues(t);filter.frequency.setTargetAtTime(on?260:20000,t,on?.03:.06);musicGain.gain.cancelScheduledValues(t);musicGain.gain.setTargetAtTime(on?.5:.8,t,.04);}
+ const fx={
+  hit(e){burst(.05,.5,e.perfect?3200:2000);tone(e.plate?520:230,.07,.16,e.plate?390:90);if(e.plate)tone(1900,.09,.09,1500,'triangle');},
+  shot(e){({fire(){burst(.4,.8,700,'lowpass');tone(160,.35,.22,50,'sawtooth');},ice(){[1400,1750,2100].forEach((f,i)=>tone(f,.16,.1,f*.8,'square',i*.04));burst(.2,.3,5000);},bolt(){tone(1800,.22,.18,90,'sawtooth');burst(.15,.6,3000);},wind(){burst(.4,.9,1500);tone(300,.3,.12,900,'triangle');}})[e.id]();},
+  miss(){tone(140,.28,.3,45,'sawtooth');burst(.18,.5,400,'lowpass');},empty(){tone(110,.04,.07,90);},crash(){burst(.2,.7,900);},
+  won(){[262,330,392,523,659,784].forEach((f,i)=>tone(f,.3,.16,f,'square',i*.09));},lost(){[392,330,262,196].forEach((f,i)=>tone(f,.28,.15,f*.97,'square',i*.13));},ui(){tone(660,.06,.12,880);}
+ };
+ return{init,play,stop,beat,now,learn,mute,fx,state,suspend:()=>ac&&ac.suspend(),resume:()=>ac.resume(),get info(){return{lead0,duration:song&&song.duration,latency:ac&&(ac.outputLatency||ac.baseLatency)};},reset:()=>{est=null;},fade:()=>{if(ac)musicGain.gain.setTargetAtTime(0,ac.currentTime,.5);}};
+})();
