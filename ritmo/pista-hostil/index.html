@@ -53,6 +53,7 @@ button[aria-pressed=true]{background:var(--gold);color:#33240a}
 <div id="panel"><div id="box"></div></div>
 <div id="say" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
 </main>
+<script src="../encuesta.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id),cv=$('cv'),g=cv.getContext('2d');
@@ -160,7 +161,7 @@ function strike(n,perfect){
  if(n.c.heal)run.hp=Math.min(run.max,run.hp+n.c.heal*n.mul);
 }
 function hurt(n){
- n.s=3;combo=0;const d=st().hurt*(easy?.5:1),a=Math.min(shield,d);shield-=a;run.hp=Math.max(0,run.hp-(d-a));
+ missed++; n.s=3;combo=0;const d=st().hurt*(easy?.5:1),a=Math.min(shield,d);shield-=a;run.hp=Math.max(0,run.hp-(d-a));
  shake=calm?0:1;burst(n.l,FOE,6);say('¡Te golpeó!',FOE);if(sound)tone(ac.currentTime,110,.2,'sawtooth',.2,55);
 }
 const WIN=()=>(easy?.19:.14)/spb;
@@ -270,6 +271,21 @@ function hud(){
  if(k!==rowKey){rowKey=k;$('row').innerHTML=run.deck.map((c,i)=>`<span class="${i===cur?'on':''}">${CARDS[c].n}</span>`).join('');}
 }
 
+// ---------- Encuesta de playtest
+let missed=0,startedAt=Date.now(),lastResult='';
+function ask(result){
+ lastResult=result;
+ window.survey?.($('box'),{title:'Cuéntanos qué tal',intro:'Son 30 segundos y ayuda a decidir cómo sigue el juego.',version:'Pista hostil',
+  questions:[
+   {key:'fun',q:'¿Cuánto te divertiste?',options:['1','2','3','4','5']},
+   {key:'level',q:'La dificultad fue…',options:['Muy fácil','Bien','Muy difícil']},
+   {key:'again',q:'¿Jugarías otra partida?',options:['Sí','Tal vez','No']},
+   {key:'best',q:'¿Qué carta o momento te gustó más?',text:'area'},
+   {key:'bad',q:'¿Algo te confundió o te pareció injusto?',text:'area'},
+   {key:'nick',q:'Apodo (opcional)',text:'line'}],
+  data:()=>({resultado:lastResult,etapa:run.stage+1,vida:Math.ceil(run.hp),aciertos:hits,golpes_recibidos:missed,mejor_combo:best,segundos:Math.round((Date.now()-startedAt)/1000),facil:easy?'sí':'no',automatico:auto?'sí':'no',pantalla:innerWidth+'x'+innerHeight,tactil:matchMedia('(pointer: coarse)').matches?'sí':'no',mazo:run.deck.join(' > ')})});
+}
+
 // ---------- Paneles ----------
 function face(id){
  const c=CARDS[id],col=c.kind==='arm'?STEEL:c.kind==='vamp'?ROSE:c.kind==='big'?GOLD:c.sh?HOLD:FOE;
@@ -285,7 +301,7 @@ function bindOpts(){
  t('oE',()=>easy=!easy);t('oA',()=>auto=!auto);t('oS',()=>{sound=!sound;if(master)master.gain.value=sound?.5:0;return sound;});
  $('oF').oninput=e=>{offset=+e.target.value;$('oV').textContent=offset+' ms';save();};
 }
-function fresh(){run={stage:0,deck:['pulso','silencio','bajo','rafaga','eco'],hp:80,max:80};offer=null;taken=false;sel=-1;best=hits=total=0;}
+function fresh(){missed=0;startedAt=Date.now();run={stage:0,deck:['pulso','silencio','bajo','rafaga','eco'],hp:80,max:80};offer=null;taken=false;sel=-1;best=hits=total=0;}
 function menu(){mode='menu';foe=st().hp;show(`<h1>Pista hostil</h1><p>Cada carta de tu mazo trae un grupo de adds. Elimínalos al ritmo con <b>D F J K</b> o tocando los carriles.</p><div class="acts"><button class="go" id="bG">Empezar partida</button></div>${options()}<p style="font-size:14px"><a href="../" style="color:var(--gold)">Ver las otras versiones</a></p><p style="font-size:14px">Si el sonido te llega tarde, como con audífonos Bluetooth, sube el desfase.</p>`);bindOpts();on('bG',()=>{fresh();prep();});}
 function prep(){
  mode='prep';foe=st().hp;shield=0;combo=0;notes=[];shA=shB='road';shT=1;
@@ -297,8 +313,8 @@ function prep(){
  document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;if(sel<0)sel=i;else{const d=run.deck;[d[sel],d[i]]=[d[i],d[sel]];sel=-1;}prep();document.querySelector(`[data-i="${i}"]`).focus();});
  if(!pick){bindOpts();on('bG',()=>{sel=-1;start();});}
 }
-function pause(){if(mode!=='play')return;mode='pause';ac.suspend();down=[0,0,0,0];show(`<h2>Pausa</h2><div class="acts"><button class="go" id="bR">Seguir</button><button id="bM">Volver al inicio</button></div>${options()}`);bindOpts();on('bR',()=>{$('panel').hidden=true;initAudio().then(()=>{est=null;mode='play';});});on('bM',menu);}
-function endPanel(ok){mode='end';const pc=total?Math.round(hits/total*100):0;$('say').textContent=ok?'Ganaste':'Perdiste';show(map()+`<h2>${ok?'Venciste al jefe':'Te vencieron en '+st().n}</h2><p>Mejor combo: ${best}</p><div class="acts"><button class="go" id="bA">Jugar otra vez</button><button id="bM">Inicio</button></div>`);on('bA',()=>{fresh();prep();});on('bM',menu);}
+function pause(){if(mode!=='play')return;mode='pause';ac.suspend();down=[0,0,0,0];show(`<h2>Pausa</h2><div class="acts"><button class="go" id="bR">Seguir</button><button id="bQ">Dejar de jugar y opinar</button><button id="bM">Volver al inicio</button></div>${options()}`);bindOpts();on('bQ',()=>{mode='end';show('<h2>Gracias por probarlo</h2><div class="acts"><button id="bM">Inicio</button></div>');on('bM',menu);ask('abandonó en etapa '+(run.stage+1));});on('bR',()=>{$('panel').hidden=true;initAudio().then(()=>{est=null;mode='play';});});on('bM',menu);}
+function endPanel(ok){mode='end';const pc=total?Math.round(hits/total*100):0;$('say').textContent=ok?'Ganaste':'Perdiste';show(map()+`<h2>${ok?'Venciste al jefe':'Te vencieron en '+st().n}</h2><p>Mejor combo: ${best}</p><div class="acts"><button class="go" id="bA">Jugar otra vez</button><button id="bM">Inicio</button></div>`);on('bA',()=>{fresh();prep();});on('bM',menu);ask(ok?'ganó':'perdió en etapa '+(run.stage+1));}
 on('pause',pause);
 
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='escape')return pause();if(mode!=='play'||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;let l=KEYS.indexOf(k);if(l<0)l=ALT.indexOf(k);if(l>=0){e.preventDefault();press(l);}});

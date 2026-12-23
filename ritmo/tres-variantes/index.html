@@ -64,6 +64,7 @@ button[aria-pressed=true]{background:var(--gold);color:#33240a}
 <div id="panel"><div id="box"></div></div>
 <div id="say" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
 </main>
+<script src="../encuesta.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id),cv=$('cv'),g=cv.getContext('2d');
@@ -307,7 +308,7 @@ function strike(n,perfect){
  const a=pt(n.l,.5,0);bolts.push({x:a[0],y:a[1],k:0,d:(extra+(n.kind==='big'?20:n.kind==='arm'?8:3)+(g0.id==='metralla'?4*g0.lv*amp(n.l):0))*power,c:GUNS[g0.id].c});load(n.l,give);
 }
 function hurt(n){
- n.s=3;combo=0;const ice=mark==='h'&&has('escudo');if(ice)ping('escudo');fine=0;const d=st().hurt*(easy?.5:1)*(ice?.5:1),a=Math.min(shield,d);shield-=a;run.hp=Math.max(0,run.hp-(d-a));
+ missed++; n.s=3;combo=0;const ice=mark==='h'&&has('escudo');if(ice)ping('escudo');fine=0;const d=st().hurt*(easy?.5:1)*(ice?.5:1),a=Math.min(shield,d);shield-=a;run.hp=Math.max(0,run.hp-(d-a));
  shake=calm?0:1;burst(n.l,FOE,6);say('¡Te golpeó!',FOE);if(sound)tone(ac.currentTime,110,.2,'sawtooth',.2,55);
 }
 const WIN=()=>(easy?.19:.14)/spb;
@@ -427,6 +428,21 @@ function hud(){
  if(k!==rowKey){rowKey=k;$('row').innerHTML=run.guns.map((w,i)=>`<span style="background:${GUNS[w.id].c};color:#081433">${KEYS[i].toUpperCase()} ${GUNS[w.id].n}</span>`).join('');}
 }
 
+// ---------- Encuesta de playtest
+let missed=0,startedAt=Date.now(),lastResult='';
+function ask(result){
+ lastResult=result;
+ window.survey?.($('box'),{title:'Cuéntanos qué tal',intro:'Son 30 segundos y ayuda a decidir cómo sigue el juego.',version:MODES[run.mode].n,
+  questions:[
+   {key:'fun',q:'¿Cuánto te divertiste?',options:['1','2','3','4','5']},
+   {key:'level',q:'La dificultad fue…',options:['Muy fácil','Bien','Muy difícil']},
+   {key:'again',q:'¿Jugarías otra partida?',options:['Sí','Tal vez','No']},
+   {key:'best',q:'¿Qué arma, pasiva o momento te gustó más?',text:'area'},
+   {key:'bad',q:'¿Algo te confundió o te pareció injusto?',text:'area'},
+   {key:'nick',q:'Apodo (opcional)',text:'line'}],
+  data:()=>({resultado:lastResult,etapa:run.stage+1,vida:Math.ceil(run.hp),aciertos:hits,golpes_recibidos:missed,mejor_combo:best,segundos:Math.round((Date.now()-startedAt)/1000),facil:easy?'sí':'no',automatico:auto?'sí':'no',pantalla:innerWidth+'x'+innerHeight,tactil:matchMedia('(pointer: coarse)').matches?'sí':'no',armas:run.guns.map(w=>w.id+w.lv).join(' '),pasivas:run.pas.join(' '),nidos:run.path.join(' '),jefe:run.mode==='cazador'?run.boss:'-'})});
+}
+
 // ---------- Paneles ----------
 const ICON={metralla:'<circle cx="24" cy="29" r="5"/><circle cx="40" cy="20" r="5"/><circle cx="40" cy="38" r="5"/><circle cx="56" cy="29" r="5"/>',escudo:'<path d="M40 9l18 7v13c0 11-8 17-18 21-10-4-18-10-18-21V16z"/>',laser:'<path d="M35 6h10v46H35z"/><path d="M24 14h4v30h-4zM52 14h4v30h-4z"/>',bomba:'<circle cx="38" cy="34" r="16"/><path d="M48 20l8-10 5 4-8 10z"/>',cadena:'<path d="M46 5L24 32h13l-5 21 24-29H43z"/>',copia:'<path d="M22 10h24v24H22z" opacity=".55"/><path d="M34 22h24v26H34z"/>',ampli:'<path d="M36 9h8v40h-8zM22 21h8v16h-8zM50 21h8v16h-8z"/>',llama:'<path d="M40 6c2 12 16 16 16 30a16 16 0 0 1-32 0c0-8 5-11 7-17 3 3 5 5 5 9 4-6 6-13 4-22z"/>',escarcha:'<path d="M37 7h6v44h-6z"/><path d="M37 7h6v44h-6z" transform="rotate(60 40 29)"/><path d="M37 7h6v44h-6z" transform="rotate(120 40 29)"/>',tesla:'<path d="M46 5L24 32h13l-5 21 24-29H43z"/>',toxina:'<path d="M40 6c8 12 15 19 15 29a15 15 0 0 1-30 0c0-10 7-17 15-29z"/>',vampiro:'<path d="M40 50C16 34 20 12 32 12c5 0 8 4 8 7 0-3 3-7 8-7 12 0 16 22-8 38z"/>'};
 function face(id,lv=1,l=-1){const w=GUNS[id],q=l<0?w.need:need(l);return `<svg viewBox="0 0 80 58" fill="${w.c}" aria-hidden="true">${ICON[id]}</svg>${w.n}${lv>1?' nv. '+lv:''}<small>${w.d}</small>${q?`<small>Carga: ${q} aciertos</small>`:'<small>Siempre activa</small>'}`;}
@@ -445,7 +461,7 @@ function bindOpts(){
  t('oE',()=>easy=!easy);t('oA',()=>auto=!auto);t('oS',()=>{sound=!sound;if(master)master.gain.value=sound?.5:0;return sound;});
  $('oF').oninput=e=>{offset=+e.target.value;$('oV').textContent=offset+' ms';save();};
 }
-function fresh(m=run.mode){run=newRun(m);if(m==='elementos')run.weak=pickOf('fhrv',1)[0];pend=null;sel=-1;best=hits=total=0;}
+function fresh(m=run.mode){missed=0;startedAt=Date.now();run=newRun(m);if(m==='elementos')run.weak=pickOf('fhrv',1)[0];pend=null;sel=-1;best=hits=total=0;}
 function menu(){mode='menu';run.stage=0;run.pas=[];foe=maxFoe();mark=null;show(`<h1>Cuatro cañones</h1><p>Mismas teclas y mismo jefe, tres formas de usar las pasivas. Elige una.</p><div class="modes">${Object.entries(MODES).map(([k,m])=>`<button data-m="${k}"><span style="color:${m.c}">${m.t}</span><b>${m.n}</b><small>${m.d}</small><em>${m.q}</em></button>`).join('')}</div>${options()}<p style="font-size:14px"><a href="../" style="color:var(--gold)">Ver las otras versiones</a></p><p style="font-size:14px">Teclas D F J K, o toca los carriles. Si el sonido te llega tarde, sube el desfase.</p>`);bindOpts();document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{fresh(b.dataset.m);prep();});}
 function next(){run.steps.shift();run.offer=null;pend=null;sel=-1;prep();}
 function prep(){
@@ -476,8 +492,8 @@ function prep(){
  });
  if(!step){bindOpts();on('bG',()=>{sel=-1;start();});}
 }
-function pause(){if(mode!=='play')return;mode='pause';ac.suspend();down=[0,0,0,0];show(`<h2>Pausa</h2><div class="acts"><button class="go" id="bR">Seguir</button><button id="bM">Volver al inicio</button></div>${options()}`);bindOpts();on('bR',()=>{$('panel').hidden=true;initAudio().then(()=>{est=null;mode='play';});});on('bM',menu);}
-function endPanel(ok){mode='end';const pc=total?Math.round(hits/total*100):0;$('say').textContent=ok?'Ganaste':'Perdiste';show(map()+`<h2>${ok?'Venciste al jefe':'Te vencieron en '+st().n}</h2><p>${MODES[run.mode].n}. Mejor combo: ${best}</p>${owned()}<div class="acts"><button class="go" id="bA">Jugar otra vez</button><button id="bM">Probar otra variante</button></div>`);on('bA',()=>{fresh();prep();});on('bM',menu);}
+function pause(){if(mode!=='play')return;mode='pause';ac.suspend();down=[0,0,0,0];show(`<h2>Pausa</h2><div class="acts"><button class="go" id="bR">Seguir</button><button id="bQ">Dejar de jugar y opinar</button><button id="bM">Volver al inicio</button></div>${options()}`);bindOpts();on('bQ',()=>{mode='end';show('<h2>Gracias por probarlo</h2><div class="acts"><button id="bM">Inicio</button></div>');on('bM',menu);ask('abandonó en etapa '+(run.stage+1));});on('bR',()=>{$('panel').hidden=true;initAudio().then(()=>{est=null;mode='play';});});on('bM',menu);}
+function endPanel(ok){mode='end';const pc=total?Math.round(hits/total*100):0;$('say').textContent=ok?'Ganaste':'Perdiste';show(map()+`<h2>${ok?'Venciste al jefe':'Te vencieron en '+st().n}</h2><p>${MODES[run.mode].n}. Mejor combo: ${best}</p>${owned()}<div class="acts"><button class="go" id="bA">Jugar otra vez</button><button id="bM">Probar otra variante</button></div>`);on('bA',()=>{fresh();prep();});on('bM',menu);ask(ok?'ganó':'perdió en etapa '+(run.stage+1));}
 on('pause',pause);
 
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='escape')return pause();if(mode!=='play'||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;let l=KEYS.indexOf(k);if(l<0)l=ALT.indexOf(k);if(l>=0){e.preventDefault();press(l);}});
