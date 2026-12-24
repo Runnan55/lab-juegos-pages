@@ -39,6 +39,22 @@ const RULES=(()=>{
   const r=rng(seed*13+stage+900),lanes=[0,1,2,3];for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[lanes[i],lanes[j]]=[lanes[j],lanes[i]];}
   return lanes.slice(0,3).map((l,i)=>{const now=team[l],swap=i===1||i===2&&r()<.5;return{l,id:swap?Object.keys(HEROES).find(k=>HEROES[k].l===l&&k!==now.id):now.id,rar:Math.min(2,now.rar+1),swap};}).sort((a,b)=>a.l-b.l);
  }
+ // Reliquias (pasivas): valor en [común, raro, legendario]. g.perks = {id: rareza}
+ const PERKS={
+  streak:[10,8,6],    // cada N Perfectos el siguiente ataque sale doble; fallar lo reinicia
+  fast:[1.5,1.25,1],  // los golpes Rápidos cargan y pegan completo; fallar quita N veces más vida (legendario: sin castigo)
+  off:[2,2.5,3],      // los de contratiempo cargan por N; el resto, algo menos
+  last:[40,55,70],    // con menos de N de vida se carga el doble
+  bowl:[4,3,2],       // cada N monstruos que tumbas, el que sale volando golpea a otro del carril de al lado
+  echo:[3,4,5],       // al atacar, el héroe de la tecla siguiente gana N de carga
+  spikes:[1,2,3]      // da escudos al entrar en la sala y, al gastar uno, quita N placas a todo lo cercano
+ },perk=(g,id)=>g.perks&&g.perks[id]!=null?PERKS[id][g.perks[id]]:0;
+ // Tres reliquias distintas. step: 0 al empezar, 1 y 2 en las puertas. Una repetida solo sale si sube de rareza
+ function perkCards(seed,step,owned={}){
+  const r=rng(seed*17+step+300),odds=[[.8,.2],[.45,.42],[.2,.45]][step],ids=Object.keys(PERKS).filter(k=>!(owned[k]>1));
+  for(let i=ids.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]];}
+  return ids.slice(0,3).map(id=>{const z=r(),rar=z<odds[0]?0:z<odds[0]+odds[1]?1:2,up=owned[id]!=null;return{id,rar:up?Math.min(2,Math.max(rar,owned[id]+1)):rar,up};});
+ }
  // Pisos: cambian qué enemigo abunda
  const FLOORS=[
   {id:'ruins',mix:{horn:5,jump:2,split:2,wall:1}},
@@ -50,7 +66,7 @@ const RULES=(()=>{
 
  // El Tragón: gira cada 4 compases. Los rodillos paran uno por tiempo y el resultado decide la frase siguiente.
  // Mientras gira baja la bola de la palanca: con un Perfecto se traba y el ataque sale debilitado
- const PHRASE=16,SLOT={hp:1570,teamHp:1710,jam:30,coinHeal:1,hazards:['skull','eye','gem']};
+ const PHRASE=16,SLOT={hp:1570,teamHp:1710,relicHp:1900,jam:30,coinHeal:1,hazards:['skull','eye','gem']};
  function slotSpins(seed){
   const r=rng(seed+500),mixed=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
   // Siempre hay un respiro de monedas tras dos ataques; el orden de los ataques cambia con la semilla
@@ -123,9 +139,9 @@ const RULES=(()=>{
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null}){
-  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known,guest).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
-  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,shield:0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
+ function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null}){
+  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(perks?SLOT.relicHp:team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known,guest).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
+  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
  // Zona larga: se puede golpear hasta medio tiempo antes. Pega menos que hacerlo en la línea
@@ -135,7 +151,16 @@ const RULES=(()=>{
  const visible=(g,f)=>f.state==='live'&&f.b-g.beat<APPROACH&&f.b-g.beat>-win(g);
  function hurtBoss(g,d){if(g.over||g.room)return;g.boss=Math.max(0,g.boss-d);g.dealt+=d;if(g.boss<=0)end(g,'won');}
  function end(g,why){if(g.over)return;g.over=why;emit(g,'end',{why});}
- function kill(g,f,by){f.state='dead';g.kills++;if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});if(f.type==='bomb'&&!f.dud)blast(g,f);}
+ // Una reliquia hace su efecto
+ const proc=(g,id,d={})=>{g.procs[id]=(g.procs[id]||0)+1;emit(g,'perk',{id,...d});};
+ const offbeat=f=>{const b=f.group!=null?f.group/2:f.b;return Math.abs(b%1)>.25;};
+ // Carga que da un golpe: Rápido vale la mitad, salvo con Manos rápidas
+ function gain(g,l,f,fast){let c=fast&&!perk(g,'fast')?.5:1;const o=perk(g,'off'),h=perk(g,'last');
+  if(fast&&c===1)proc(g,'fast',{l});if(o){if(offbeat(f)){c*=o;proc(g,'off',{l});}else c*=.8;}if(h&&g.hp<h){c*=2;proc(g,'last',{l});}
+  g.charge[l]+=c;if(!g.over&&g.charge[l]>=need(g,l)){g.charge[l]=0;shoot(g,l);}}
+ function flawless(g,l){const n=perk(g,'streak');if(n&&!g.double&&++g.streak>=n){g.streak=0;g.double=true;proc(g,'streak',{l});}}
+ function kill(g,f,by){f.state='dead';g.kills++;if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});if(f.type==='bomb'&&!f.dud)blast(g,f);
+  const n=perk(g,'bowl');if(n&&by==='hit'&&++g.bowls>=n){const o=g.foes.filter(o=>o!==f&&target(g,o)&&Math.abs(o.l-f.l)===1).sort((a,b)=>a.b-b.b)[0];if(o){g.bowls=0;proc(g,'bowl',{l:f.l,from:f,f:o});zap(g,o,'bowl');hurtBoss(g,5);}}}
  // La bomba alcanza a los carriles vecinos hasta dos tiempos y medio más atrás. Puede encadenar otras bombas
  function blast(g,f){const q=g.foes.filter(o=>o!==f&&target(g,o)&&Math.abs(o.l-f.l)<=1&&Math.abs(o.b-f.b)<=2.5);emit(g,'blast',{f,l:f.l,n:q.length});q.forEach(o=>zap(g,o,'bomb'));hurtBoss(g,DMG.shotFoe*(1+q.length));}
 
@@ -154,8 +179,8 @@ const RULES=(()=>{
   f.from={b0:g.beat,p0:(f.b-g.beat)/APPROACH,l:f.l,b1:Math.min(to,g.beat+1)};f.b=to;emit(g,'shove',{f});}
  const need=(g,l)=>g.team?HEROES[g.team[l].id].need:WEAPONS[l].need;
  // Ataque de un héroe. echo: la copia del legendario, que pega la mitad al jefe
- function cast(g,l,{id,rar},echo=false){
-  if(g.over)return;const v=HEROES[id].val[Math.min(1,rar)],all=g.foes.filter(f=>target(g,f)).sort((a,b)=>a.b-b.b||a.l-b.l),live=f=>f.state==='live',ev={l,id,rar,echo,targets:[]};let hit=[],extra=0;
+ function cast(g,l,{id,rar},echo=false,twin=false){
+  if(g.over)return;const v=HEROES[id].val[Math.min(1,rar)],all=g.foes.filter(f=>target(g,f)).sort((a,b)=>a.b-b.b||a.l-b.l),live=f=>f.state==='live',ev={l,id,rar,echo,twin,targets:[]};let hit=[],extra=0;
   if(id==='archer')hit=all.filter(f=>f.l===l);
   if(id==='bard'){hit=[0,1,2,3].map(k=>all.find(f=>f.l===k)).filter(Boolean);if(!echo)for(let k=0;k<4;k++)if(k!==l)g.charge[k]=Math.max(g.charge[k],Math.min(need(g,k)-1,g.charge[k]+v));}
   if(id==='mage'){for(const c of all){const q=all.filter(f=>Math.abs(f.l-c.l)<=1&&Math.abs(f.b-c.b)<=v);if(q.length>hit.length){hit=q;ev.at={l:c.l,b:c.b};}}}
@@ -170,10 +195,12 @@ const RULES=(()=>{
   for(const f of hit){if(id==='necro'){if(live(f))kill(g,f,id);}else{zap(g,f,id);if(id==='archer'&&rar&&live(f))zap(g,f,id);}}
   if(id==='bomber'){ev.b=g.beat+1;g.pending.push({b:g.beat+1,run(){const q=g.foes.filter(f=>target(g,f)&&f.b-g.beat>v);emit(g,'boom',{l,echo,from:v});q.forEach(f=>zap(g,f,id));hurtBoss(g,DMG.shotFoe*q.length);}});extra=1;}
   if(!echo)g.hp=Math.min(g.maxHp,g.hp+2);hurtBoss(g,(DMG.shot+5*Math.min(1,rar))/(echo?2:1)+DMG.shotFoe*(hit.length+extra));
-  if(rar>1&&!echo)g.pending.push({b:g.beat+1,run:()=>cast(g,l,{id,rar},true)});
+  if(rar>1&&!echo&&!twin)g.pending.push({b:g.beat+1,run:()=>cast(g,l,{id,rar},true)});
  }
  function shoot(g,l){
-  if(g.team){g.fires[l]++;return cast(g,l,g.team[l]);}
+  if(g.team){const h=g.team[l],e=perk(g,'echo'),k=(l+1)%4;g.fires[l]++;cast(g,l,h);
+   if(g.double&&!g.over){g.double=false;g.pending.push({b:g.beat+.5,run:()=>cast(g,l,h,false,true)});}
+   if(e&&!g.over){g.charge[k]=Math.max(g.charge[k],Math.min(need(g,k)-1,g.charge[k]+e));proc(g,'echo',{l,to:k});}return;}
   const w=WEAPONS[l],lane=g.foes.filter(f=>f.l===l&&target(g,f));let n=0;g.fires[l]++;emit(g,'shot',{l,id:w.id,targets:lane.slice()});
   lane.forEach(f=>{if(zap(g,f,w.id))n++;});const left=lane.filter(f=>f.state==='live');
   if(w.id==='fire')left.forEach(f=>g.pending.push({b:g.beat+1,f}));
@@ -185,12 +212,12 @@ const RULES=(()=>{
  function press(g,l,beat=g.beat){
   if(g.over)return null;
   let f=null;for(const q of g.foes)if(q.state==='live'&&q.l===l&&beat-q.b<win(g)&&q.b-beat<(q.type==='lever'?win(g):early(g))&&(!f||q.b<f.b))f=q;
-  if(!f){if(g.combo>0)emit(g,'break');g.combo=0;g.empties++;
+  if(!f){if(g.combo>0)emit(g,'break');g.combo=0;g.streak=0;g.empties++;
    // Aporrear cuesta vida: dos golpes al aire seguidos en el mismo carril
    const spam=beat-g.lastEmpty[l]<1;g.lastEmpty[l]=beat;emit(g,'empty',{l,spam});if(spam){g.hp=Math.max(0,g.hp-2);if(g.hp<=0)end(g,'dead');}return null;}
   const err=beat-f.b,perfect=Math.abs(err)<fine(g),fast=err<=-win(g),p=Math.max(0,-err)/APPROACH;if(fast)g.fasts++;else g.errors.push(err*60/BPM);
-  g.combo++;g.best=Math.max(g.best,g.combo);g.hits++;if(perfect)g.perfects++;g.muted=false;
-  const d=(perfect?DMG.perfect:fast?DMG.fast:DMG.good)*mult(g);g.hitDealt+=d;
+  g.combo++;g.best=Math.max(g.best,g.combo);g.hits++;if(perfect){g.perfects++;flawless(g,l);}g.muted=false;
+  const d=(perfect?DMG.perfect:fast&&!perk(g,'fast')?DMG.fast:DMG.good)*mult(g);g.hitDealt+=d;
   emit(g,'hit',{f,l,perfect,fast,p,err,d,plate:f.plates>0});
   if(f.plates>0){
    const from={b0:beat,p0:p,l:f.l,b1:f.b+1,up:1};
@@ -201,21 +228,20 @@ const RULES=(()=>{
   else {f.hitP=p;f.dud=fast;kill(g,f,'hit');}
   if(f.type==='lever'&&perfect)jam(g,f.b);
   hurtBoss(g,d);
-  g.charge[l]+=fast?.5:1; // golpear en la línea carga el doble
-  if(!g.over&&g.charge[l]>=need(g,l)){g.charge[l]=0;shoot(g,l);}
+  gain(g,l,f,fast); // golpear en la línea carga el doble
   return perfect?'perfect':fast?'fast':'good';
  }
  // Soltar la tecla: solo importa con un gusano agarrado. Medio tiempo antes de la cola aún vale; antes, se escapa
  function release(g,l,beat=g.beat){const f=g.held[l];if(!f||g.over)return null;const err=beat-f.end;if(err<-early(g)){g.held[l]=null;f.state='missed';fail(g,f,.5);return'drop';}return tail(g,f,err);}
  function tail(g,f,err,auto=false){const l=f.l,perfect=!auto&&Math.abs(err)<fine(g),fast=err<=-win(g);g.held[l]=null;f.hitP=0;
-  g.combo++;g.best=Math.max(g.best,g.combo);g.hits++;if(perfect)g.perfects++;if(fast)g.fasts++;
+  g.combo++;g.best=Math.max(g.best,g.combo);g.hits++;if(perfect){g.perfects++;flawless(g,l);}if(fast)g.fasts++;
   const d=2*(perfect?DMG.perfect:fast?DMG.fast:DMG.good)*mult(g);g.hitDealt+=d;emit(g,'tail',{f,l,perfect,fast,d});kill(g,f,'hit');hurtBoss(g,d);
-  g.charge[l]+=fast?.5:1;if(!g.over&&g.charge[l]>=need(g,l)){g.charge[l]=0;shoot(g,l);}return perfect?'perfect':fast?'fast':'good';}
+  gain(g,l,{b:f.end},fast);return perfect?'perfect':fast?'fast':'good';}
  // Un enemigo se escapa. El escudo de la guerrera perdona: ni vida ni combo (el trío entero cuenta como uno)
  function fail(g,f,k=1){
   if(f.group!=null&&g.spared===f.group)return;
-  if(g.shield>0){g.shield--;g.blocks++;if(f.group!=null)g.spared=f.group;emit(g,'block',{f,l:f.l});return;}
-  g.misses++;g.combo=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1)*k*(f.type==='bomb'?2:f.type==='trio'?.4:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0)end(g,'dead');}
+  if(g.shield>0){g.shield--;g.blocks++;if(f.group!=null)g.spared=f.group;emit(g,'block',{f,l:f.l});const s=perk(g,'spikes');if(s){const q=g.foes.filter(o=>target(g,o)&&o.b-g.beat<APPROACH*.6);proc(g,'spikes',{l:f.l});q.forEach(o=>{for(let i=0;i<s;i++)zap(g,o,'spikes');});hurtBoss(g,12*s+DMG.shotFoe*q.length);}return;}
+  g.misses++;g.combo=0;g.streak=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1)*(perk(g,'fast')||1)*k*(f.type==='bomb'?2:f.type==='trio'?.4:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0)end(g,'dead');}
  function step(g,beat){
   if(g.over)return;g.beat=beat;
   g.pending=g.pending.filter(p=>{if(p.b>beat)return true;if(p.run){p.run();return false;}if(p.f.state==='live'){emit(g,'burn',{f:p.f});zap(g,p.f,'fire');}return false;});
@@ -234,6 +260,6 @@ const RULES=(()=>{
  const missing=g=>Math.max(1,Math.ceil(g.boss/Math.max(2,g.hits?g.hitDealt/g.hits:2)));
  // Tirada en curso y ataque activo en un momento dado
  const attackAt=(g,beat)=>g.spins&&g.spins.find(q=>beat>=q.start-5&&beat<q.start+PHRASE-5)||null,spinning=(g,beat)=>g.spins&&g.spins.find(q=>beat>=spinAt(q)&&beat<q.start-5)||null;
- return{GUESTS,guests,guestsFor,release,HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
+ return{PERKS,perk,perkCards,offbeat,GUESTS,guests,guestsFor,release,HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
 })();
 if(typeof module!=='undefined')module.exports=RULES;
