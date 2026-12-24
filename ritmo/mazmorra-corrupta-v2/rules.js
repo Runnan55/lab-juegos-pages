@@ -21,7 +21,7 @@ const RULES=(()=>{
   {id:'forge',mix:{horn:2,jump:5,split:2,wall:2}},
   {id:'roots',mix:{horn:2,jump:2,split:5,wall:2}}
  ];
- const DMG={good:2,perfect:3,shot:12,shotFoe:3},BOSS_HP=1580,HP=100,HURT=5;
+ const DMG={fast:1,good:2,perfect:3,shot:12,shotFoe:3},BOSS_HP=1580,HP=100,HURT=5;
  const rng=seed=>{let a=(seed*2654435761)>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};};
 
  // El Tragón: gira cada 4 compases. Los rodillos paran uno por tiempo y el resultado decide la frase siguiente.
@@ -35,19 +35,25 @@ const RULES=(()=>{
  }
  const spinAt=sp=>sp.start-9,stopAt=(sp,i)=>sp.start-8+i; // el primer enemigo de la frase asoma en start-5
 
+ // Salas normales: se superan aguantando hasta el final. level: de cuán lleno empieza a cuán lleno acaba (menos = más enemigos)
+ const ROOMS=[
+  {id:'cells',beats:88,hurt:3,level:[2.6,2],bounce:.42,cap:[1,2],chord:.06,mix:{horn:5,jump:4,split:0,wall:0},open:[['horn',0],['jump',7]]},
+  {id:'foundry',beats:88,hurt:4,level:[1.95,1.25],bounce:.5,cap:[2,3],chord:.26,mix:{horn:3,jump:2,split:4,wall:3},open:[['horn',0],['jump',0],['split',2],['wall',9]]}
+ ],HEAL=25; // vida que se recupera al cruzar la puerta
+
  // Reparte enemigos sobre los golpes reales de la batería. Reserva los huecos donde vuelve cada rebote
- function buildChart(onsets,seed,floor,easy,spins){
-  const r=rng(seed+1),busy=new Map(),out=[],strong=new Map(onsets.map(o=>[o[0],o]));
-  const at=s=>busy.get(s)||busy.set(s,new Set()).get(s),free=(s,l)=>s<BEATS*2-1&&!at(s).has(l)&&!at(s-1).has(l)&&!at(s+1).has(l);
+ function buildChart(onsets,seed,floor,easy,spins,hall,known){
+  const END=hall?hall.beats:BEATS,r=rng(seed+1),busy=new Map(),out=[],strong=new Map(onsets.map(o=>[o[0],o]));
+  const at=s=>busy.get(s)||busy.set(s,new Set()).get(s),free=(s,l)=>s<END*2-1&&!at(s).has(l)&&!at(s-1).has(l)&&!at(s+1).has(l);
   const maxAt=2;let last=-1,bounceUntil=[];
   // Hueco reservado para la bola de la palanca, justo cuando para el último rodillo
   if(spins)for(const sp of spins)if(sp.lane>=0){const q=(sp.start-6)*2;at(q).add(sp.lane);out.push({b:q/2,l:sp.lane,type:'lever',plates:0,to:sp.lane,spin:-1});}
   for(const[s,w,k]of onsets){
-   const bar=s/8,p=s/(BEATS*2),chorus=bar>=17&&bar<21||bar>=26&&bar<30||bar>=41;
-   if(s>=BEATS*2-2)break;
+   const bar=s/8,p=s/(END*2),chorus=bar>=17&&bar<21||bar>=26&&bar<30||bar>=41;
+   if(s>=END*2-2)break;
    // Densidad: sube por fases y respira tras cada estribillo
    const spin=spins&&spins.find(q=>q.phrase===Math.floor(bar/4)),atk=spin?spin.attack:null,horde=atk==='skull'||atk==='jackpot';let extra=false;
-   const base=easy?(bar<8?2.6:chorus?1.6:2.4):bar<2?2.2:chorus?.6:bar<17?1.95-bar*.03:bar<30?1.9:1.2-p*.7;
+   const base=hall?hall.level[0]+(hall.level[1]-hall.level[0])*p+(easy?.6:0):easy?(bar<8?2.6:chorus?1.6:2.4):bar<2?2.2:chorus?.6:bar<17?1.95-bar*.03:bar<30?1.9:1.2-p*.7;
    const level=atk?base-(horde?(easy?.6:1):atk==='coin'?.7:0):base;
    if(w<level&&r()>.2)continue;extra=horde&&w<base;
    if(at(s).size>=maxAt)continue;
@@ -56,12 +62,12 @@ const RULES=(()=>{
    const place=(allowBounce)=>{
     const l=lanes.find(q=>free(s,q)&&(q!==last||r()<.2))??lanes.find(q=>free(s,q));if(l==null)return false;
     let type='horn',plates=0,to=l;
-    bounceUntil=bounceUntil.filter(b=>b>s);const cap=(bar<6?1:bar<17?2:easy?2:3)+(atk==='gem'?1:0);
+    bounceUntil=bounceUntil.filter(b=>b>s);const cap=hall?(easy?1:hall.cap[p<.4?0:1]):(bar<6?1:bar<17?2:easy?2:3)+(atk==='gem'?1:0);
     if(atk==='coin')type='coin';
-    else if(allowBounce&&!extra&&bar>=1.5&&bounceUntil.length<cap&&r()<(easy?.3:.46)*(atk==='gem'?1.8:atk==='eye'?1.3:1)){
+    else if(allowBounce&&!extra&&bar>=1.5&&bounceUntil.length<cap&&r()<(easy?.3:hall?hall.bounce:.46)*(atk==='gem'?1.8:atk==='eye'?1.3:1)){
      // Cada truco se presenta solo antes de mezclarse
-     const open=[['horn',0],['jump',6],['split',12],['wall',18]].filter(q=>bar>=q[1]),mix=FLOORS[floor].mix,fresh=open[open.length-1];
-     let pick;if(bar-fresh[1]<2)pick=fresh[0];else{let z=r()*open.reduce((a,q)=>a+mix[q[0]],0);pick=open.find(q=>(z-=mix[q[0]])<=0)[0];}
+     const open=(hall?hall.open:known?[['horn',0],['jump',0],['split',0],['wall',0]]:[['horn',0],['jump',6],['split',12],['wall',18]]).filter(q=>bar>=q[1]),mix=hall?hall.mix:FLOORS[floor].mix,fresh=open[open.length-1];
+     let pick;if(fresh[1]>0&&bar-fresh[1]<2)pick=fresh[0];else{let z=r()*open.reduce((a,q)=>a+mix[q[0]],0);pick=open.find(q=>(z-=mix[q[0]])<=0)[0];}
      if(atk==='eye'&&bar>=6&&r()<.6)pick='jump'; // la mirada los cambia de carril
      if(atk==='gem'&&bar>=18&&r()<.4)pick='wall';
      const near=[l-1,l+1].filter(q=>q>=0&&q<4&&at(s+2).size<maxAt&&free(s+2,q)),f=FOES[pick];
@@ -74,23 +80,25 @@ const RULES=(()=>{
     out.push(spins?{b:s/2,l,type,plates,to,spin:spin?spin.i:-1,extra:extra||!allowBounce&&horde}:{b:s/2,l,type,plates,to});last=l;return true;};
    place(true);
    // Dobles en los golpes fuertes cuando la sala aprieta
-   const chord=easy?(chorus?.12:0):chorus?.36:bar<8?0:.08+p*.24,pair=chord+(horde?(easy?.1:.2):0);
+   const chord=hall?(easy?0:hall.chord*(.4+p)):easy?(chorus?.12:0):chorus?.36:bar<8?0:.08+p*.24,pair=chord+(horde?(easy?.1:.2):0);
    if(at(s).size<maxAt&&(k==='D'||w>=2)&&r()<pair)place(false);
   }
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({onsets,seed=1,floor=0,easy=false,slot=false}){
-  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?SLOT.hp:BOSS_HP)*(easy?.4:1),chart=buildChart(onsets,seed,floor,easy,spins).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
-  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,hp:HP,maxHp:HP,boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo:0,best:0,charge:[0,0,0,0],fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
+ function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,hp:life=HP,combo=0,best=combo,charge=[0,0,0,0]}){
+  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?SLOT.hp:BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
+  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
+ // Zona larga: se puede golpear hasta medio tiempo antes. Pega menos que hacerlo en la línea
+ const early=g=>g.easy?.6:.5;
  const mult=g=>1+Math.min(4,Math.floor(g.combo/15))*.25;
  const emit=(g,t,d={})=>g.events.push({t,beat:g.beat,...d});
  const visible=(g,f)=>f.state==='live'&&f.b-g.beat<APPROACH&&f.b-g.beat>-win(g);
- function hurtBoss(g,d){if(g.over)return;g.boss=Math.max(0,g.boss-d);g.dealt+=d;if(g.boss<=0)end(g,'won');}
+ function hurtBoss(g,d){if(g.over||g.room)return;g.boss=Math.max(0,g.boss-d);g.dealt+=d;if(g.boss<=0)end(g,'won');}
  function end(g,why){if(g.over)return;g.over=why;emit(g,'end',{why});}
- function kill(g,f,by){f.state='dead';if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});}
+ function kill(g,f,by){f.state='dead';g.kills++;if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});}
 
  // Trabar la palanca: el último rodillo falla y la frase que viene pierde fuerza
  function jam(g,b){const sp=g.spins.find(q=>q.start-6===b);if(!sp||sp.jam)return;sp.jam=true;g.jams++;let n=0;
@@ -116,22 +124,25 @@ const RULES=(()=>{
  }
  function press(g,l,beat=g.beat){
   if(g.over)return null;
-  let f=null;for(const q of g.foes)if(q.state==='live'&&q.l===l&&Math.abs(q.b-beat)<win(g)&&(!f||q.b<f.b))f=q;
-  if(!f){if(g.combo>0)emit(g,'break');g.combo=0;g.empties++;emit(g,'empty',{l});return null;}
-  const err=beat-f.b,perfect=Math.abs(err)<fine(g);g.errors.push(err*60/BPM);
+  let f=null;for(const q of g.foes)if(q.state==='live'&&q.l===l&&beat-q.b<win(g)&&q.b-beat<(q.type==='lever'?win(g):early(g))&&(!f||q.b<f.b))f=q;
+  if(!f){if(g.combo>0)emit(g,'break');g.combo=0;g.empties++;
+   // Aporrear cuesta vida: dos golpes al aire seguidos en el mismo carril
+   const spam=beat-g.lastEmpty[l]<1;g.lastEmpty[l]=beat;emit(g,'empty',{l,spam});if(spam){g.hp=Math.max(0,g.hp-2);if(g.hp<=0)end(g,'dead');}return null;}
+  const err=beat-f.b,perfect=Math.abs(err)<fine(g),fast=err<=-win(g),p=Math.max(0,-err)/APPROACH;if(fast)g.fasts++;else g.errors.push(err*60/BPM);
   g.combo++;g.best=Math.max(g.best,g.combo);g.hits++;if(perfect)g.perfects++;g.muted=false;
-  const d=(perfect?DMG.perfect:DMG.good)*mult(g);g.hitDealt+=d;
-  emit(g,'hit',{f,l,perfect,err,d,plate:f.plates>0});
+  const d=(perfect?DMG.perfect:fast?DMG.fast:DMG.good)*mult(g);g.hitDealt+=d;
+  emit(g,'hit',{f,l,perfect,fast,p,err,d,plate:f.plates>0});
   if(f.plates>0){
-   const from={b0:beat,p0:0,l:f.l,b1:f.b+1,up:1};
+   const from={b0:beat,p0:p,l:f.l,b1:f.b+1,up:1};
    if(f.type==='split'){const t={...f,id:g.nextId++,plates:0,max:0,l:f.to,b:f.b+1,from:{...from},small:true};g.foes.push(t);f.small=true;}
    else if(f.type==='jump')f.l=f.to;
    f.plates--;f.b+=1;f.from=from;emit(g,'bounce',{f});
-  }else kill(g,f,'hit');
+  }else {f.hitP=p;kill(g,f,'hit');}
   if(f.type==='lever'&&perfect)jam(g,f.b);
   hurtBoss(g,d);
-  if(!g.over&&++g.charge[l]>=WEAPONS[l].need){g.charge[l]=0;shoot(g,l);}
-  return perfect?'perfect':'good';
+  g.charge[l]+=fast?.5:1; // golpear en la línea carga el doble
+  if(!g.over&&g.charge[l]>=WEAPONS[l].need){g.charge[l]=0;shoot(g,l);}
+  return perfect?'perfect':fast?'fast':'good';
  }
  function step(g,beat){
   if(g.over)return;g.beat=beat;
@@ -141,14 +152,14 @@ const RULES=(()=>{
    if(sp.stage===4&&beat>=sp.start-.5){sp.stage=5;emit(g,'attack',{sp});}}
   // Perder una moneda o la bola no castiga: solo se escapa el premio
   for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)&&(f.type==='coin'||f.type==='lever'))f.state='gone';
-  for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)){f.state='missed';g.misses++;g.combo=0;g.muted=true;g.hp=Math.max(0,g.hp-HURT*(g.easy?.5:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0){end(g,'dead');return;}}
+  for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)){f.state='missed';g.misses++;g.combo=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0){end(g,'dead');return;}}
   if(g.foes.length>60)g.foes=g.foes.filter(f=>f.state==='live');
-  if(beat>=BEATS+1)end(g,'time');
+  if(beat>=g.beats+(g.room?0:1))end(g,g.room?'won':'time');
  }
  // Cuántos golpes normales de este jugador faltaban para ganar
  const missing=g=>Math.max(1,Math.ceil(g.boss/Math.max(2,g.hits?g.hitDealt/g.hits:2)));
  // Tirada en curso y ataque activo en un momento dado
  const attackAt=(g,beat)=>g.spins&&g.spins.find(q=>beat>=q.start-5&&beat<q.start+PHRASE-5)||null,spinning=(g,beat)=>g.spins&&g.spins.find(q=>beat>=spinAt(q)&&beat<q.start-5)||null;
- return{SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
+ return{ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
 })();
 if(typeof module!=='undefined')module.exports=RULES;

@@ -1,18 +1,21 @@
 // Sonido: la canción manda el reloj. Los efectos son de 8 bits hechos por código
 const AUDIO=(()=>{
- let ac,song,src,filter,musicGain,sfx,master,t0=0,noise,ready=null,est=null,lead0=0;const LEAD=4;
+ const songs={},data=k=>k<0?SONG_B64:SONG_ROOMS[k]; // -1 = jefe; 0 y 1 = salas
+ let ac,song,src,filter,musicGain,sfx,master,t0=0,noise,est=null,lead0=0;const LEAD=4;
  // judge: ms que suele adelantarse o atrasarse el jugador (o su equipo). Solo corrige el juicio, no mueve la imagen
  const state={judge:0,volume:.8};
- function init(){
-  if(!ready){
+ function load(k){return songs[k]=songs[k]||(()=>{const s=atob(data(k)),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return ac.decodeAudioData(b.buffer).then(x=>{const c=x.getChannelData(0);let i=0;while(i<c.length&&Math.abs(c[i])<.02)i++;return{x,lead0:i<x.sampleRate?i/x.sampleRate:.1};});})();}
+ function init(k=-1){
+  if(!ac){
    ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
    master=ac.createGain();const lim=ac.createDynamicsCompressor();lim.threshold.value=-6;lim.knee.value=3;lim.ratio.value=12;lim.attack.value=.002;lim.release.value=.12;master.connect(lim);lim.connect(ac.destination);
    filter=ac.createBiquadFilter();filter.type='lowpass';filter.frequency.value=20000;musicGain=ac.createGain();musicGain.gain.value=.8;filter.connect(musicGain);musicGain.connect(master);
    sfx=ac.createGain();sfx.gain.value=.55;sfx.connect(master);
    noise=ac.createBuffer(1,ac.sampleRate*.4,ac.sampleRate);const d=noise.getChannelData(0);let v=0;for(let i=0;i<d.length;i++){if(i%6===0)v=Math.random()*2-1;d[i]=v;}
-   const s=atob(SONG_B64),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);ready=ac.decodeAudioData(b.buffer).then(x=>{song=x;const c=x.getChannelData(0);let i=0;while(i<c.length&&Math.abs(c[i])<.02)i++;lead0=i<x.sampleRate?i/x.sampleRate:.1;});
   }
-  master.gain.value=state.volume;return Promise.all([ac.resume(),ready]);
+  master.gain.value=state.volume;
+  // La siguiente sala se prepara de fondo para que el paso no se corte
+  return Promise.all([ac.resume(),load(k).then(q=>{song=q.x;lead0=q.lead0;if(k>=0)load(k<1?k+1:-1);})]);
  }
  function play(){stop();src=ac.createBufferSource();src.buffer=song;src.connect(filter);t0=ac.currentTime+.12;src.start(t0,lead0);filter.frequency.cancelScheduledValues(0);filter.frequency.value=20000;musicGain.gain.cancelScheduledValues(0);musicGain.gain.value=.8;est=null;}
  function stop(){if(src){try{src.stop();}catch(e){}src=null;}}
