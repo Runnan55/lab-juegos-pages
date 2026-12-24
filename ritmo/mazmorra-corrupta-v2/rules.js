@@ -15,6 +15,23 @@ const RULES=(()=>{
   {id:'bolt',need:8},  // 1 de daño a su carril y al más cercano de los otros
   {id:'wind',need:11}  // 1 de daño a su carril y a todos los que estén cerca
  ];
+ // Héroes: dos por carril, cada uno con su forma de atacar. val = [común, raro]; el legendario suma una copia
+ // que repite el ataque un tiempo después
+ const HEROES={
+  archer:{l:0,need:9,val:[1,2]},      // atraviesa su carril entero; raro: quita dos placas
+  bard:{l:0,need:10,val:[2,4]},       // toca al primero de cada carril y carga a los demás
+  mage:{l:1,need:9,val:[1,1.8]},      // explosión en tres carriles donde haya más enemigos; raro: más grande
+  necro:{l:1,need:9,val:[2,3]},       // elimina de golpe a los que más placas tienen y cura
+  rogue:{l:2,need:8,val:[4,6]},       // salta entre los más cercanos
+  bomber:{l:2,need:9,val:[2.6,1.4]},  // un tiempo después revienta todo lo lejano; raro: también lo medio
+  warrior:{l:3,need:11,val:[1,2]},    // barre lo cercano y da escudo que perdona fallos
+  paladin:{l:3,need:12,val:[8,14]}    // cura y quita una placa a todos los que llevan
+ },TEAM=['archer','mage','rogue','warrior'].map(id=>({id,rar:0})),MAXSHIELD=3;
+ // Botín de la puerta: tres cartas de carriles distintos. Siempre hay al menos una mejora y un héroe nuevo, y nunca se pierde rareza
+ function loot(seed,stage,team){
+  const r=rng(seed*13+stage+900),lanes=[0,1,2,3];for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[lanes[i],lanes[j]]=[lanes[j],lanes[i]];}
+  return lanes.slice(0,3).map((l,i)=>{const now=team[l],swap=i===1||i===2&&r()<.5;return{l,id:swap?Object.keys(HEROES).find(k=>HEROES[k].l===l&&k!==now.id):now.id,rar:Math.min(2,now.rar+1),swap};}).sort((a,b)=>a.l-b.l);
+ }
  // Pisos: cambian qué enemigo abunda
  const FLOORS=[
   {id:'ruins',mix:{horn:5,jump:2,split:2,wall:1}},
@@ -26,7 +43,7 @@ const RULES=(()=>{
 
  // El Tragón: gira cada 4 compases. Los rodillos paran uno por tiempo y el resultado decide la frase siguiente.
  // Mientras gira baja la bola de la palanca: con un Perfecto se traba y el ataque sale debilitado
- const PHRASE=16,SLOT={hp:1570,jam:30,coinHeal:1,hazards:['skull','eye','gem']};
+ const PHRASE=16,SLOT={hp:1570,teamHp:1710,jam:30,coinHeal:1,hazards:['skull','eye','gem']};
  function slotSpins(seed){
   const r=rng(seed+500),mixed=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
   // Siempre hay un respiro de monedas tras dos ataques; el orden de los ataques cambia con la semilla
@@ -86,9 +103,9 @@ const RULES=(()=>{
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,hp:life=HP,combo=0,best=combo,charge=[0,0,0,0]}){
-  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?SLOT.hp:BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
-  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
+ function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null}){
+  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
+  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,shield:0,blocks:0,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
  // Zona larga: se puede golpear hasta medio tiempo antes. Pega menos que hacerlo en la línea
@@ -113,7 +130,28 @@ const RULES=(()=>{
  function shove(g,f,beats){const to=f.b+beats,other=g.foes.find(o=>o!==f&&o.state==='live'&&o.l===f.l&&Math.abs(o.b-to)<.4);
   if(other){emit(g,'crash',{f,other});kill(g,f,'ice');zap(g,other,'ice');return;}
   f.from={b0:g.beat,p0:(f.b-g.beat)/APPROACH,l:f.l,b1:Math.min(to,g.beat+1)};f.b=to;emit(g,'shove',{f});}
+ const need=(g,l)=>g.team?HEROES[g.team[l].id].need:WEAPONS[l].need;
+ // Ataque de un héroe. echo: la copia del legendario, que pega la mitad al jefe
+ function cast(g,l,{id,rar},echo=false){
+  if(g.over)return;const v=HEROES[id].val[Math.min(1,rar)],all=g.foes.filter(f=>target(g,f)).sort((a,b)=>a.b-b.b||a.l-b.l),live=f=>f.state==='live',ev={l,id,rar,echo,targets:[]};let hit=[],extra=0;
+  if(id==='archer')hit=all.filter(f=>f.l===l);
+  if(id==='bard'){hit=[0,1,2,3].map(k=>all.find(f=>f.l===k)).filter(Boolean);if(!echo)for(let k=0;k<4;k++)if(k!==l)g.charge[k]=Math.max(g.charge[k],Math.min(need(g,k)-1,g.charge[k]+v));}
+  if(id==='mage'){for(const c of all){const q=all.filter(f=>Math.abs(f.l-c.l)<=1&&Math.abs(f.b-c.b)<=v);if(q.length>hit.length){hit=q;ev.at={l:c.l,b:c.b};}}}
+  if(id==='necro')hit=all.slice().sort((a,b)=>b.plates-a.plates||a.b-b.b).slice(0,v);
+  if(id==='rogue')hit=all.slice(0,v);
+  if(id==='bomber')hit=[];
+  if(id==='warrior'){hit=all.filter(f=>f.b-g.beat<APPROACH*.45);if(!echo)g.shield=Math.min(MAXSHIELD,g.shield+v);}
+  if(id==='paladin')hit=all.filter(f=>f.plates>0);
+  ev.targets=hit.slice();emit(g,'shot',ev);
+  if(id==='rogue')hit.forEach((f,i)=>emit(g,'arc',{from:l,prev:hit[i-1],f}));
+  if(id==='paladin'&&!echo||id==='necro')g.hp=Math.min(g.maxHp,g.hp+(id==='necro'?1.5*hit.length:v));
+  for(const f of hit){if(id==='necro'){if(live(f))kill(g,f,id);}else{zap(g,f,id);if(id==='archer'&&rar&&live(f))zap(g,f,id);}}
+  if(id==='bomber'){ev.b=g.beat+1;g.pending.push({b:g.beat+1,run(){const q=g.foes.filter(f=>target(g,f)&&f.b-g.beat>v);emit(g,'boom',{l,echo,from:v});q.forEach(f=>zap(g,f,id));hurtBoss(g,DMG.shotFoe*q.length);}});extra=1;}
+  if(!echo)g.hp=Math.min(g.maxHp,g.hp+2);hurtBoss(g,(DMG.shot+5*Math.min(1,rar))/(echo?2:1)+DMG.shotFoe*(hit.length+extra));
+  if(rar>1&&!echo)g.pending.push({b:g.beat+1,run:()=>cast(g,l,{id,rar},true)});
+ }
  function shoot(g,l){
+  if(g.team){g.fires[l]++;return cast(g,l,g.team[l]);}
   const w=WEAPONS[l],lane=g.foes.filter(f=>f.l===l&&target(g,f));let n=0;g.fires[l]++;emit(g,'shot',{l,id:w.id,targets:lane.slice()});
   lane.forEach(f=>{if(zap(g,f,w.id))n++;});const left=lane.filter(f=>f.state==='live');
   if(w.id==='fire')left.forEach(f=>g.pending.push({b:g.beat+1,f}));
@@ -141,18 +179,21 @@ const RULES=(()=>{
   if(f.type==='lever'&&perfect)jam(g,f.b);
   hurtBoss(g,d);
   g.charge[l]+=fast?.5:1; // golpear en la línea carga el doble
-  if(!g.over&&g.charge[l]>=WEAPONS[l].need){g.charge[l]=0;shoot(g,l);}
+  if(!g.over&&g.charge[l]>=need(g,l)){g.charge[l]=0;shoot(g,l);}
   return perfect?'perfect':fast?'fast':'good';
  }
  function step(g,beat){
   if(g.over)return;g.beat=beat;
-  g.pending=g.pending.filter(p=>{if(p.b>beat)return true;if(p.f.state==='live'){emit(g,'burn',{f:p.f});zap(g,p.f,'fire');}return false;});
+  g.pending=g.pending.filter(p=>{if(p.b>beat)return true;if(p.run){p.run();return false;}if(p.f.state==='live'){emit(g,'burn',{f:p.f});zap(g,p.f,'fire');}return false;});
   if(g.spins)for(const sp of g.spins){if(sp.stage===0&&beat>=spinAt(sp)){sp.stage=1;emit(g,'spin',{sp});}
    while(sp.stage>0&&sp.stage<4&&beat>=stopAt(sp,sp.stage-1)+(sp.stage===3?win(g):0)){emit(g,'reel',{sp,i:sp.stage-1});sp.stage++;}
    if(sp.stage===4&&beat>=sp.start-.5){sp.stage=5;emit(g,'attack',{sp});}}
   // Perder una moneda o la bola no castiga: solo se escapa el premio
   for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)&&(f.type==='coin'||f.type==='lever'))f.state='gone';
-  for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)){f.state='missed';g.misses++;g.combo=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0){end(g,'dead');return;}}
+  for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)){f.state='missed';
+   // El escudo de la guerrera perdona el fallo: ni vida ni combo
+   if(g.shield>0){g.shield--;g.blocks++;emit(g,'block',{f,l:f.l});continue;}
+   g.misses++;g.combo=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0){end(g,'dead');return;}}
   if(g.foes.length>60)g.foes=g.foes.filter(f=>f.state==='live');
   if(beat>=g.beats+(g.room?0:1))end(g,g.room?'won':'time');
  }
@@ -160,6 +201,6 @@ const RULES=(()=>{
  const missing=g=>Math.max(1,Math.ceil(g.boss/Math.max(2,g.hits?g.hitDealt/g.hits:2)));
  // Tirada en curso y ataque activo en un momento dado
  const attackAt=(g,beat)=>g.spins&&g.spins.find(q=>beat>=q.start-5&&beat<q.start+PHRASE-5)||null,spinning=(g,beat)=>g.spins&&g.spins.find(q=>beat>=spinAt(q)&&beat<q.start-5)||null;
- return{ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
+ return{HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
 })();
 if(typeof module!=='undefined')module.exports=RULES;

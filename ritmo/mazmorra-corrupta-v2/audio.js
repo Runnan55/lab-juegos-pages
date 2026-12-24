@@ -18,6 +18,8 @@ const AUDIO=(()=>{
   return Promise.all([ac.resume(),load(k).then(q=>{song=q.x;lead0=q.lead0;if(k>=0)load(k<1?k+1:-1);})]);
  }
  function play(){stop();src=ac.createBufferSource();src.buffer=song;src.connect(filter);t0=ac.currentTime+.12;src.start(t0,lead0);filter.frequency.cancelScheduledValues(0);filter.frequency.value=20000;musicGain.gain.cancelScheduledValues(0);musicGain.gain.value=.8;est=null;}
+ // Entre salas la música no para: cuatro compases en bucle, apagados como si sonaran tras la puerta
+ function loop(){stop();src=ac.createBufferSource();src.buffer=song;src.loop=true;src.loopStart=lead0+(LEAD+64)*60/RULES.BPM;src.loopEnd=src.loopStart+16*60/RULES.BPM;src.connect(filter);filter.frequency.cancelScheduledValues(0);filter.frequency.value=650;musicGain.gain.cancelScheduledValues(0);musicGain.gain.setValueAtTime(.0001,ac.currentTime);musicGain.gain.linearRampToValueAtTime(.6,ac.currentTime+.4);src.start(0,src.loopStart);}
  function stop(){if(src){try{src.stop();}catch(e){}src=null;}}
  // Tiempo real en beats, suavizado para que imagen y música no se separen
  function beat(dt){const real=((ac.currentTime-t0-(ac.outputLatency||ac.baseLatency||0))*RULES.BPM/60)-LEAD,adv=dt*RULES.BPM/60;est=est===null||Math.abs(real-est)>.2?real:est+adv+(real-est-adv)*.08;return est;}
@@ -30,7 +32,8 @@ const AUDIO=(()=>{
  function mute(on){if(!ac)return;const t=ac.currentTime;filter.frequency.cancelScheduledValues(t);filter.frequency.setTargetAtTime(on?260:20000,t,on?.03:.06);musicGain.gain.cancelScheduledValues(t);musicGain.gain.setTargetAtTime(on?.5:.8,t,.04);}
  const fx={
   hit(e){burst(.05,.5,e.perfect?3200:2000);tone(e.plate?520:230,.07,.16,e.plate?390:90);if(e.plate)tone(1900,.09,.09,1500,'triangle');},
-  shot(e){({fire(){burst(.4,.8,700,'lowpass');tone(160,.35,.22,50,'sawtooth');},ice(){[1400,1750,2100].forEach((f,i)=>tone(f,.16,.1,f*.8,'square',i*.04));burst(.2,.3,5000);},bolt(){tone(1800,.22,.18,90,'sawtooth');burst(.15,.6,3000);},wind(){burst(.4,.9,1500);tone(300,.3,.12,900,'triangle');}})[e.id]();},
+  shot(e){const H={archer(){tone(900,.12,.14,300,'triangle');burst(.3,.7,900,'lowpass');tone(160,.3,.18,50,'sawtooth');},bard(){[523,659,784,1047].forEach((f,i)=>tone(f,.18,.12,f,'triangle',i*.05));},mage(){tone(1500,.12,.12,300);burst(.45,.9,600,'lowpass',.06);tone(90,.4,.24,35,'sine',.06);},necro(){[220,208,165].forEach((f,i)=>tone(f,.3,.14,f*.5,'sawtooth',i*.06));burst(.4,.3,500);},rogue(){for(let i=0;i<4;i++){burst(.05,.5,4200,'bandpass',i*.05);tone(1500+i*200,.05,.1,900,'triangle',i*.05);}},bomber(){tone(300,.5,.12,900,'triangle');},warrior(){burst(.4,.9,1500);tone(300,.3,.12,900,'triangle');},paladin(){[392,523,659,1047].forEach((f,i)=>tone(f,.4,.09,f,'sine',i*.03));burst(.3,.25,5200);}};if(H[e.id])return H[e.id]();({fire(){burst(.4,.8,700,'lowpass');tone(160,.35,.22,50,'sawtooth');},ice(){[1400,1750,2100].forEach((f,i)=>tone(f,.16,.1,f*.8,'square',i*.04));burst(.2,.3,5000);},bolt(){tone(1800,.22,.18,90,'sawtooth');burst(.15,.6,3000);},wind(){burst(.4,.9,1500);tone(300,.3,.12,900,'triangle');}})[e.id]();},
+  boom(){burst(.6,1,500,'lowpass');tone(110,.5,.3,30,'sine');burst(.2,.5,2200);},block(){tone(1300,.12,.16,900,'triangle');burst(.12,.5,3000);},card(){tone(520,.05,.1,700);},pick(e){[392,523,659,880].slice(0,2+e.rar).forEach((f,i)=>tone(f,.22,.14,f,'square',i*.07));burst(.2,.4,2600);},
   miss(){tone(140,.28,.3,45,'sawtooth');burst(.18,.5,400,'lowpass');},empty(){tone(110,.04,.07,90);},crash(){burst(.2,.7,900);},
   // Tragón: giro, parada de cada rodillo (sube de tono), ataque, traba y moneda
   spin(){for(let i=0;i<14;i++)burst(.02,.22,2600,'bandpass',i*.085);tone(90,.5,.12,220,'sawtooth');},
@@ -39,5 +42,5 @@ const AUDIO=(()=>{
   coin(){tone(988,.05,.09);tone(1319,.12,.09,1319,'square',.05);},
   won(){[262,330,392,523,659,784].forEach((f,i)=>tone(f,.3,.16,f,'square',i*.09));},lost(){[392,330,262,196].forEach((f,i)=>tone(f,.28,.15,f*.97,'square',i*.13));},ui(){tone(660,.06,.12,880);}
  };
- return{init,play,stop,beat,now,learn,mute,fx,state,suspend:()=>ac&&ac.suspend(),resume:()=>ac.resume(),get info(){return{lead0,duration:song&&song.duration,latency:ac&&(ac.outputLatency||ac.baseLatency)};},reset:()=>{est=null;},fade:()=>{if(ac)musicGain.gain.setTargetAtTime(0,ac.currentTime,.5);}};
+ return{init,play,loop,stop,beat,now,learn,mute,fx,state,suspend:()=>ac&&ac.suspend(),resume:()=>ac.resume(),get info(){return{lead0,duration:song&&song.duration,latency:ac&&(ac.outputLatency||ac.baseLatency)};},reset:()=>{est=null;},fade:()=>{if(ac)musicGain.gain.setTargetAtTime(0,ac.currentTime,.5);}};
 })();

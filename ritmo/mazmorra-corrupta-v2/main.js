@@ -8,16 +8,22 @@
  let mode='menu',G=null,seed=1+save.runs.length,res=null,over=0,loading=false,bot=q.has('bot')?+q.get('bot')||.95:0,plan=new Map(),roll=Math.random;
   // Partida entera: sala 1, sala 2 y El Tragón. La vida, el combo y las cargas pasan de una a otra
  const RUN=!!RENDER.rooms,BOSS=2;let stage=0,run=null;
- const make=(st,o)=>{const room=RUN&&st<BOSS?st:-1;return RULES.createGame({...o,onsets:room<0?ONSETS:ONSETS_ROOMS[room],slot:room<0&&RENDER.slot,room,known:RUN&&room<0});};
+ const TEAM=()=>{const t=RULES.TEAM.slice();for(const c of(q.get('equipo')||'').split(',')){const[id,rar]=c.split(':'),h=RULES.HEROES[id];if(h)t[h.l]={id,rar:+rar||0};}return t;};let bag=null;
+ const make=(st,o)=>{if(RENDER.heroes)o.team=run.team;const room=RUN&&st<BOSS?st:-1;return RULES.createGame({...o,onsets:room<0?ONSETS:ONSETS_ROOMS[room],slot:room<0&&RENDER.slot,room,known:RUN&&room<0});};
  RENDER.init($);RENDER.reset(save.calm);
  function start(floor,sd,st=0,carry={}){
   if(loading)return;loading=true;
   AUDIO.state.judge=save.judge||0;AUDIO.state.volume=save.volume;
-  AUDIO.init(RUN&&st<BOSS?st:-1).then(()=>{loading=false;if(RUN)floor=0;save.floor=floor;seed=sd;stage=st;if(!st||!run)run={hits:0,perfects:0,best:0};G=make(st,{seed,floor,easy:save.easy,...carry});RENDER.reset(save.calm,st>0);plan.clear();res=null;over=0;AUDIO.play();mode='play';},()=>{loading=false;mode='menu';});
+  AUDIO.init(RUN&&st<BOSS?st:-1).then(()=>{loading=false;if(RUN)floor=0;save.floor=floor;seed=sd;stage=st;if(!st||!run||(q.has('sala')&&st===q.get('sala')-1&&mode!=='loot'))run={hits:0,perfects:0,best:0,team:TEAM()};G=make(st,{seed,floor,easy:save.easy,...carry});RENDER.reset(save.calm,st>0);plan.clear();res=null;over=0;AUDIO.play();mode='play';},()=>{loading=false;mode='menu';});
  }
  const tally=()=>{run.hits+=G.hits;run.perfects+=G.perfects;run.best=Math.max(run.best,G.best);};
  // Cruzar la puerta: se recupera algo de vida y empieza la siguiente sala
- function next(){if(loading)return;tally();save.runs.push({stage,why:'won',hp:Math.round(G.hp),easy:G.easy,misses:G.misses,fasts:G.fasts,empties:G.empties});store();start(0,seed,stage+1,{hp:Math.min(G.maxHp,G.hp+RULES.HEAL),combo:G.combo,best:G.best,charge:G.charge});}
+ function next(){tally();save.runs.push({stage,why:'won',hp:Math.round(G.hp),easy:G.easy,misses:G.misses,fasts:G.fasts,empties:G.empties});store();
+  const carry={hp:Math.min(G.maxHp,G.hp+RULES.HEAL),combo:G.combo,best:G.best,charge:G.charge};
+  if(!RENDER.heroes)return start(0,seed,stage+1,carry);
+  bag={cards:RULES.loot(seed,stage,run.team),team:run.team,stage,carry,age:0,pick:-1,out:0};mode='loot';AUDIO.loop();}
+ // Botín: D, F y J eligen carta; K lo deja pasar
+ function choose(l){if(bag.pick>=0||bag.age<.6)return;bag.pick=l;const c=bag.cards[l];bag.was=bag.team;if(c){run.team=run.team.slice();run.team[c.l]={id:c.id,rar:c.rar};if(c.swap)bag.carry.charge[c.l]=0;bag.team=run.team;}AUDIO.fx.pick(c||{rar:0});save.runs.push({stage,why:'loot',took:c?c.id+c.rar:'nada',from:bag.cards.map(q=>q.id+q.rar).join(' ')});store();}
  function finish(){
   if(!run)run={hits:0,perfects:0,best:0};if(RUN)return finishRun();
   const pct=Math.round((1-G.boss/G.maxBoss)*100),sorted=G.errors.slice().sort((a,b)=>a-b),med=sorted.length>25?Math.round(sorted[sorted.length>>1]*1000):0;
@@ -37,6 +43,7 @@
   if(!down)return;
   if(mode==='play'){RENDER.press(l);if(!G.over&&!bot){const b=AUDIO.now();RULES.press(G,l,b);}return;}
   if(mode==='pause'){if(l===2)resume();if(l===0){AUDIO.resume();AUDIO.stop();mode='menu';}return;}
+  if(mode==='loot')return choose(l);
   if(mode==='menu'){if(l===2)start(save.floor,seed,RUN?+q.get('sala')-1>0?Math.min(BOSS,q.get('sala')-1):0:0);if(l===1)save.easy=!save.easy;if(l===0){save.calm=!save.calm;RENDER.reset(save.calm);}if(l===3)save.volume=save.volume>=.99?0:Math.min(1,Math.round((save.volume+.2)*10)/10);store();return;}
   // Medio segundo de margen para no saltarse el resultado por inercia
   if(mode==='result'&&res.age>.5){if(l===2)start(res.floor,res.why==='won'?seed+1:seed);if(l===3&&!RUN)start(res.next,seed+1);if(l===0){RENDER.reset(save.calm);mode='menu';}if(l===1&&res.offerEasy){save.easy=true;store();start(res.floor,seed);}}
@@ -52,16 +59,18 @@
  let last=performance.now();
  function frame(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
   if(mode==='play'){let b;if(!G.over){b=AUDIO.beat(dt);RULES.step(G,b);if(bot)autoplay(b);}else{over+=dt;b=G.beat+over*RULES.BPM/60*.35;}sounds();RENDER.events(G);RENDER.update(G,dt,b);RENDER.game(G,b);if(G.over==='won'&&G.room){if(over>RENDER.rooms)next();}else if(G.over&&over>(G.over==='won'?RENDER.outro||1.9:RENDER.slot?1.7:1.1))finish();}
+  else if(mode==='loot'){bag.age+=dt;if(bot&&bag.age>1.5)choose(Math.floor(roll()*3));if(bag.pick>=0&&(bag.out+=dt)>1.1)start(0,seed,bag.stage+1,bag.carry);RENDER.update(null,dt,0);RENDER.loot(bag);}
   else if(mode==='pause'){RENDER.game(G,G.beat);RENDER.pause();}
   else{RENDER.update(null,dt,0);if(mode==='menu')RENDER.menu({floor:save.floor,easy:save.easy,calm:save.calm,volume:save.volume,loading});else{res.age+=dt;RENDER.result(res);}}
   requestAnimationFrame(frame);
  }
  // Capturas sin sonido: ?captura=90&bot=0.95&piso=1 simula hasta ese tiempo y congela la imagen.
  // Con &sala=1|2|3 elige sala (sin ella, el jefe); en vivo, ?sala=2 empieza ahí.
+ // Con &equipo=bard:2,necro:1 cambia héroes (0 común, 1 raro, 2 legendario); con &botin=1 enseña el botín.
  // Con &tras=1.5 enseña lo que pasa ese tiempo después del final.
  // Con &arma=fire|ice|bolt|wind|miss se detiene en el primer disparo o fallo de los 20 tiempos anteriores
  if(q.has('captura')){roll=RULES.rng(77);Math.random=RULES.rng(5); // misma imagen siempre, para comparar versiones
-  const to=+q.get('captura');bot=bot||.95;stage=q.has('sala')?Math.min(BOSS,q.get('sala')-1):BOSS;G=make(stage,{seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil'),hp:+q.get('vida')||100});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<(+q.get('mas')||8);i++)RENDER.update(G,1/60,b);break;}}if(q.has('tras')&&G.over){RENDER.events(G);for(let i=0;i<+q.get('tras')*60;i++)RENDER.update(G,1/60,G.beat);}const show=()=>{RENDER.game(G,G.beat);if(q.has('fin')){if(!res)finish();res.age=2;RENDER.result(res);}};RENDER.onready=show;addEventListener('resize',show);show();}
+  run={hits:0,perfects:0,best:0,team:RENDER.heroes&&TEAM()};const to=+q.get('captura');bot=bot||.95;stage=q.has('sala')?Math.min(BOSS,q.get('sala')-1):BOSS;G=make(stage,{seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil'),hp:+q.get('vida')||100});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.echo&&q.get('arma')==='copia'||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<(+q.get('mas')||8);i++)RENDER.update(G,1/60,b);break;}}if(q.has('tras')&&G.over){RENDER.events(G);for(let i=0;i<+q.get('tras')*60;i++)RENDER.update(G,1/60,G.beat);}const show=()=>{if(q.has('botin')){const p=+q.get('elige')||0;RENDER.reset();for(let i=0;i<60;i++)RENDER.update(null,1/60,0);return RENDER.loot({cards:RULES.loot(+q.get('semilla')||1,stage,run.team),team:run.team,stage,age:2,pick:p-1,out:p?.35:0});}RENDER.game(G,G.beat);if(q.has('fin')){if(!res)finish();res.age=2;RENDER.result(res);}};RENDER.onready=show;addEventListener('resize',show);show();}
  else requestAnimationFrame(frame);
  window.room={AUDIO,RULES,get state(){return{mode,G,res,save,stage,run};},key};
 })();
