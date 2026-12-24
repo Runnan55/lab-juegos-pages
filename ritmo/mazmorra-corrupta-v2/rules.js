@@ -165,9 +165,9 @@ const RULES=(()=>{
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,hard=false,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null}){
-  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(perks?SLOT.relicHp:team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=(hard?HARD:ROOMS)[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known,guest).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
-  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
+ function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,hard=false,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null,coach=false}){
+  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(perks?SLOT.relicHp:team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=(hard?HARD:ROOMS)[room]||null,chart=(coach?[]:buildChart(onsets,seed,floor,easy,spins,rm,known,guest)).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
+  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:coach?1e9:rm?rm.beats:BEATS,coach:coach?{i:0,tries:0,wave:false,ok:null,at:-9}:null,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
  // Zona larga: se puede golpear hasta medio tiempo antes. Pega menos que hacerlo en la línea
@@ -240,7 +240,7 @@ const RULES=(()=>{
   let f=null;for(const q of g.foes)if(q.state==='live'&&q.l===l&&beat-q.b<win(g)&&q.b-beat<(q.type==='lever'?win(g):early(g))&&(!f||q.b<f.b))f=q;
   if(!f){if(g.combo>0)emit(g,'break');g.combo=0;g.streak=0;g.empties++;
    // Aporrear cuesta vida: dos golpes al aire seguidos en el mismo carril
-   const spam=beat-g.lastEmpty[l]<1;g.lastEmpty[l]=beat;emit(g,'empty',{l,spam});if(spam){g.hp=Math.max(0,g.hp-2);if(g.hp<=0)end(g,'dead');}return null;}
+   const spam=beat-g.lastEmpty[l]<1;g.lastEmpty[l]=beat;emit(g,'empty',{l,spam});if(spam&&!g.coach){g.hp=Math.max(0,g.hp-2);if(g.hp<=0)end(g,'dead');}return null;}
   const err=beat-f.b,perfect=Math.abs(err)<fine(g),fast=err<=-win(g),p=Math.max(0,-err)/APPROACH;if(fast)g.fasts++;else g.errors.push(err*60/BPM);
   g.combo++;g.best=Math.max(g.best,g.combo);g.hits++;if(perfect){g.perfects++;flawless(g,l);}g.muted=false;
   const d=(perfect?DMG.perfect:fast&&!perk(g,'fast')?DMG.fast:DMG.good)*mult(g);g.hitDealt+=d;
@@ -267,9 +267,24 @@ const RULES=(()=>{
  function fail(g,f,k=1){
   if(f.group!=null&&g.spared===f.group)return;
   if(g.shield>0){g.shield--;g.blocks++;if(f.group!=null)g.spared=f.group;emit(g,'block',{f,l:f.l});const s=perk(g,'spikes');if(s){const q=g.foes.filter(o=>target(g,o)&&o.b-g.beat<APPROACH*.6);proc(g,'spikes',{l:f.l});q.forEach(o=>{for(let i=0;i<s;i++)zap(g,o,'spikes');});hurtBoss(g,12*s+DMG.shotFoe*q.length);}return;}
-  g.misses++;g.combo=0;g.streak=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1)*(perk(g,'fast')||1)*k*(f.type==='bomb'?2:f.type==='trio'?.4:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0)end(g,'dead');}
+  g.misses++;g.combo=0;g.streak=0;g.muted=true;if(!g.coach)g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1)*(perk(g,'fast')||1)*k*(f.type==='bomb'?2:f.type==='trio'?.4:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0)end(g,'dead');}
+ // Tutorial: cada lección es una tanda de monstruos [carril, tiempo, placas]. No quita vida, y si sale mal se repite.
+ // Al tercer intento sigue igual: nadie se queda atascado
+ const LESSONS=[
+  {id:'hit',need:3,foes:[[0,0],[1,2],[2,4],[3,6]]},
+  {id:'plate',need:2,foes:[[1,0,1],[2,4,1]]},
+  {id:'off',need:3,foes:[[0,0],[1,1.5],[2,3],[3,4.5]]},
+  {id:'hero',fire:0,foes:[[0,0],[0,1],[0,2],[0,4],[0,5],[0,6]]},
+  {id:'all',need:0,foes:[[0,0],[2,1],[1,2,1],[3,4],[2,5.5],[0,6],[1,7]]}];
+ function teach(g){const c=g.coach;if(g.foes.some(f=>f.state==='live')||g.pending.length)return;
+  if(c.wave){const w=LESSONS[c.i],ok=w.fire!=null?g.fires[w.fire]>c.fires:g.kills-c.kills>=w.need;c.ok=ok;c.at=g.beat;c.wave=false;
+   if(ok||++c.tries>=3){if(!ok)c.ok=null;c.i++;c.tries=0;}emit(g,'lesson',{ok});if(c.i>=LESSONS.length)return end(g,'won');}
+  // La tanda entra en un tiempo par, con margen para leer
+  const w=LESSONS[c.i],b=Math.ceil((g.beat+(g.beat<0?7:5.5))/2)*2;c.wave=true;c.kills=g.kills;c.fires=w.fire!=null?g.fires[w.fire]:0;c.empties=g.empties;
+  g.charge=g.charge.map((v,l)=>w.fire===l?need(g,l)-3:0);
+  for(const[l,at,plates=0]of w.foes)g.foes.push({id:g.nextId++,b:b+at,l,to:l,type:'horn',plates,max:plates,state:'live',from:null});}
  function step(g,beat){
-  if(g.over)return;g.beat=beat;
+  if(g.over)return;g.beat=beat;if(g.coach){teach(g);if(g.over)return;}
   g.pending=g.pending.filter(p=>{if(p.b>beat)return true;if(p.run){p.run();return false;}if(p.f.state==='live'){emit(g,'burn',{f:p.f});zap(g,p.f,'fire');}return false;});
   if(g.spins)for(const sp of g.spins){if(sp.stage===0&&beat>=spinAt(sp)){sp.stage=1;emit(g,'spin',{sp});}
    while(sp.stage>0&&sp.stage<4&&beat>=stopAt(sp,sp.stage-1)+(sp.stage===3?win(g):0)){emit(g,'reel',{sp,i:sp.stage-1});sp.stage++;}
@@ -286,6 +301,6 @@ const RULES=(()=>{
  const missing=g=>Math.max(1,Math.ceil(g.boss/Math.max(2,g.hits?g.hitDealt/g.hits:2)));
  // Tirada en curso y ataque activo en un momento dado
  const attackAt=(g,beat)=>g.spins&&g.spins.find(q=>beat>=q.start-5&&beat<q.start+PHRASE-5)||null,spinning=(g,beat)=>g.spins&&g.spins.find(q=>beat>=spinAt(q)&&beat<q.start-5)||null;
- return{makeMap,exits,prizeCards,take,fight,STOPS,HARD,PERKS,perk,perkCards,offbeat,GUESTS,guests,guestsFor,release,HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
+ return{LESSONS,makeMap,exits,prizeCards,take,fight,STOPS,HARD,PERKS,perk,perkCards,offbeat,GUESTS,guests,guestsFor,release,HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
 })();
 if(typeof module!=='undefined')module.exports=RULES;

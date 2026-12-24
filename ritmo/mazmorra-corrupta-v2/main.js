@@ -34,6 +34,13 @@
   AUDIO.state.judge=save.judge||0;AUDIO.state.volume=save.volume;
   AUDIO.init(RUN&&st<BOSS?st:-1).then(()=>{loading=false;if(RUN)floor=0;save.floor=floor;seed=sd;stage=st;G=make(st,{seed,floor,easy:save.easy,...carry});RENDER.reset(save.calm,st>0);plan.clear();res=null;over=0;AUDIO.play();mode='play';},()=>{loading=false;mode='menu';});
  }
+ // Tutorial: sale solo la primera vez que alguien pulsa Jugar, y después desde el menú
+ const novice=()=>RENDER.coach&&(q.has('tuto')||!save.tuto&&!save.bestRun&&!bot&&!q.has('sala'));let sub=false;
+ const lessons=()=>RULES.createGame({onsets:[],room:0,easy:save.easy,team:RULES.TEAM.slice(),coach:true});
+ function teach(){if(loading)return;loading=true;AUDIO.state.judge=save.judge||0;AUDIO.state.volume=save.volume;
+  AUDIO.init(0).then(()=>{loading=false;run=fresh();stage=0;G=lessons();RENDER.reset(save.calm);plan.clear();res=null;over=0;AUDIO.play(true);mode='play';},()=>{loading=false;mode='menu';});}
+ // Aprobado o saltado: empieza la partida de verdad, ya con el retraso del jugador medido
+ function graduate(skip){save.tuto=true;save.judge=Math.round(AUDIO.state.judge);save.runs.push({why:'tuto',skip,lesson:G.coach.i,hits:G.hits,misses:G.misses,empties:G.empties});store();AUDIO.stop();seed=dice();begin();}
  const tally=()=>{run.hits+=G.hits;run.perfects+=G.perfects;run.best=Math.max(run.best,G.best);};
  // Sala superada: se recupera algo de vida y se elige el premio que anunciaba el mapa
  function next(){tally();save.runs.push({stage,kind:run.node&&run.node.kind,why:'won',hp:Math.round(G.hp),easy:G.easy,misses:G.misses,fasts:G.fasts,empties:G.empties});store();
@@ -62,8 +69,9 @@
  function key(l,down){
   if(!down){if(mode==='play'&&!bot&&!G.over)RULES.release(G,l,AUDIO.now());return;}
   if(mode==='play'){RENDER.press(l);if(!G.over&&!bot){const b=AUDIO.now();RULES.press(G,l,b);}return;}
-  if(mode==='pause'){if(l===2)resume();if(l===0){AUDIO.resume();AUDIO.stop();mode='menu';}return;}
+  if(mode==='pause'){if(l===2)resume();if(l===3&&G.coach)AUDIO.resume().then(()=>graduate(true));if(l===0){AUDIO.resume();AUDIO.stop();mode='menu';}return;}
   if(mode==='loot'||mode==='map')return choose(l);
+  if(mode==='menu'&&RENDER.coach){if(sub){if(l===2)sub=false;if(l===0){save.calm=!save.calm;RENDER.reset(save.calm);}if(l===3)save.volume=save.volume>=.99?0:Math.min(1,Math.round((save.volume+.2)*10)/10);return store();}if(l===0){sub=true;return;}if(l===3||l===2&&novice())return teach();}
   if(mode==='menu'){if(l===2){seed=dice();if(RUN)begin(+q.get('sala')-1>0?Math.min(BOSS,q.get('sala')-1):0);else start(save.floor,seed);}if(l===1)save.easy=!save.easy;if(l===0){save.calm=!save.calm;RENDER.reset(save.calm);}if(l===3)save.volume=save.volume>=.99?0:Math.min(1,Math.round((save.volume+.2)*10)/10);store();return;}
   // Medio segundo de margen para no saltarse el resultado por inercia
   if(mode==='result'&&res.age>.5){if(l===2){if(RUN){seed=dice();begin();}else start(res.floor,res.why==='won'?seed+1:seed);}if(l===3&&!RUN)start(res.next,seed+1);if(l===0){RENDER.reset(save.calm);mode='menu';}if(l===1&&res.offerEasy){save.easy=true;store();if(RUN)begin();else start(res.floor,seed);}}
@@ -80,21 +88,22 @@
  function autoplay(b){for(const f of G.held)if(f){const k=f.id+'t';if(!plan.has(k))plan.set(k,roll()<bot?f.end+(roll()-.5)*.1:f.end-.8);if(b>=plan.get(k))RULES.release(G,f.l,b);if(G.over)return;}for(const f of G.foes){if(G.over)break;if(f.state!=='live'||f.b-b>.4)continue;const k=f.id+'@'+f.b;if(!plan.has(k))plan.set(k,roll()<bot?f.b+(roll()-.5)*.1:1e9);if(b>=plan.get(k)){plan.set(k,1e9);RENDER.press(f.l);RULES.press(G,f.l,b);}}}
  let last=performance.now();
  function frame(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
-  if(mode==='play'){let b;if(!G.over){b=AUDIO.beat(dt);RULES.step(G,b);if(bot)autoplay(b);}else{over+=dt;b=G.beat+over*RULES.BPM/60*.35;}sounds();RENDER.events(G);RENDER.update(G,dt,b);RENDER.game(G,b);if(G.over==='won'&&G.room){if(over>RENDER.rooms)next();}else if(G.over&&over>(G.over==='won'?RENDER.outro||1.9:RENDER.slot?1.7:1.1))finish();}
+  if(mode==='play'){let b;if(!G.over){b=AUDIO.beat(dt);RULES.step(G,b);if(bot)autoplay(b);}else{over+=dt;b=G.beat+over*RULES.BPM/60*.35;}sounds();RENDER.events(G);RENDER.update(G,dt,b);RENDER.game(G,b);if(G.over==='won'&&G.room){if(over>RENDER.rooms)G.coach?graduate(false):next();}else if(G.over&&over>(G.over==='won'?RENDER.outro||1.9:RENDER.slot?1.7:1.1))finish();}
   else if(mode==='loot'||mode==='map'){bag.age+=dt;if(bot&&bag.age>1.5&&bag.pick<0){const x=bag.exits;choose(x&&x.length>1?x[Math.floor(roll()*x.length)]:Math.floor(roll()*3));}
    if(bag.pick>=0&&(bag.out+=dt)>(mode==='map'?1.5:1.1))mode==='map'?arrive():chart();RENDER.update(null,dt,0);if(mode==='loot')RENDER.cards(bag);else if(mode==='map')RENDER.map(bag);}
-  else if(mode==='pause'){RENDER.game(G,G.beat);RENDER.pause();}
-  else{RENDER.update(null,dt,0);if(mode==='menu')RENDER.menu({floor:save.floor,easy:save.easy,calm:save.calm,volume:save.volume,loading});else{res.age+=dt;RENDER.result(res);}}
+  else if(mode==='pause'){RENDER.game(G,G.beat);RENDER.pause(!!G.coach);}
+  else{RENDER.update(null,dt,0);if(mode==='menu')RENDER.menu({floor:save.floor,easy:save.easy,calm:save.calm,volume:save.volume,loading,sub});else{res.age+=dt;RENDER.result(res);}}
   requestAnimationFrame(frame);
  }
  // Capturas sin sonido: ?captura=90&bot=0.95&piso=1 simula hasta ese tiempo y congela la imagen.
  // Con &sala=1|2|3|4 elige sala (sin ella, el jefe); en vivo, ?sala=2 empieza ahí.
  // Con &duro=1 la sala es difícil; con &mapa=0|1|2|3 enseña el mapa antes de esa parada.
  // Con &equipo=bard:2,necro:1 cambia héroes (0 común, 1 raro, 2 legendario); con &botin=hero|relic|start|rest|chest enseña las cartas.
+ // Con &tuto=1 enseña el tutorial; en vivo, ?tuto=1 lo fuerza al pulsar Jugar.
  // Con &tras=1.5 enseña lo que pasa ese tiempo después del final.
  // Con &arma=fire|ice|bolt|wind|miss se detiene en el primer disparo o fallo de los 20 tiempos anteriores
  if(q.has('captura')){roll=RULES.rng(77);Math.random=RULES.rng(5); // misma imagen siempre, para comparar versiones
-  run=fresh();run.met=undefined;const to=+q.get('captura');bot=bot||.95;stage=q.has('sala')?Math.min(BOSS,q.get('sala')-1):BOSS;if(q.has('duro'))run.node={kind:'hard'};G=make(stage,{seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil'),hp:+q.get('vida')||100});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.echo&&q.get('arma')==='copia'||e.t==='perk'&&e.id===q.get('arma')||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<(+q.get('mas')||8);i++)RENDER.update(G,1/60,b);break;}}if(q.has('tras')&&G.over){RENDER.events(G);for(let i=0;i<+q.get('tras')*60;i++)RENDER.update(G,1/60,G.beat);}const draw=()=>{const p=+q.get('elige')||0;if(q.has('mapa')||q.has('botin')){RENDER.reset();for(let i=0;i<60;i++)RENDER.update(null,1/60,0);seed=+q.get('semilla')||1;run=fresh(q.has('mapa')?+q.get('mapa'):stage+1);if(q.has('mapa'))stage=+q.get('mapa')-1;run.met=Math.max(0,Math.min(2,stage));if(q.has('mapa')){chart();bag.age=2;if(p){bag.pick=p-1;bag.out=+q.get('sale')||.35;}return RENDER.map(bag);}
+  run=fresh();run.met=undefined;const to=+q.get('captura');bot=bot||.95;stage=q.has('sala')?Math.min(BOSS,q.get('sala')-1):BOSS;if(q.has('duro'))run.node={kind:'hard'};G=q.has('tuto')?lessons():make(stage,{seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil'),hp:+q.get('vida')||100});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.echo&&q.get('arma')==='copia'||e.t==='perk'&&e.id===q.get('arma')||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<(+q.get('mas')||8);i++)RENDER.update(G,1/60,b);break;}}if(q.has('tras')&&G.over){RENDER.events(G);for(let i=0;i<+q.get('tras')*60;i++)RENDER.update(G,1/60,G.beat);}const draw=()=>{const p=+q.get('elige')||0;if(q.has('mapa')||q.has('botin')){RENDER.reset();for(let i=0;i<60;i++)RENDER.update(null,1/60,0);seed=+q.get('semilla')||1;run=fresh(q.has('mapa')?+q.get('mapa'):stage+1);if(q.has('mapa'))stage=+q.get('mapa')-1;run.met=Math.max(0,Math.min(2,stage));if(q.has('mapa')){chart();bag.age=2;if(p){bag.pick=p-1;bag.out=+q.get('sale')||.35;}return RENDER.map(bag);}
   const k=q.get('botin'),n={kind:k==='rest'||k==='chest'?k:'normal',prize:k};show(k,k==='start'?RULES.perkCards(seed,0,run.perks).map(c=>({...c,relic:true})):RULES.prizeCards(seed,stage,n,run));bag.age=2;if(p){bag.was=run;run=bag.run=RULES.take(run,bag.cards[p-1]);bag.pick=p-1;bag.out=.35;}return RENDER.cards(bag);}RENDER.game(G,G.beat);if(q.has('fin')){if(!res)finish();res.age=2;RENDER.result(res);}};RENDER.onready=draw;addEventListener('resize',draw);draw();}
  else requestAnimationFrame(frame);
  window.room={AUDIO,RULES,get state(){return{mode,G,res,save,stage,run};},key};
