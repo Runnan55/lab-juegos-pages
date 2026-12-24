@@ -10,12 +10,14 @@ const RENDER=(()=>{
  function init(c){cv=c;out=cv.getContext('2d');buf=document.createElement('canvas');buf.width=640;buf.height=360;g=buf.getContext('2d');g.imageSmoothingEnabled=false;
   // En pantallas estrechas se recorta la máquina, nunca la batalla
   const fit=()=>{dpr=devicePixelRatio||1;cv.width=R(innerWidth*dpr);cv.height=R(innerHeight*dpr);const w=cv.width/cv.height<1.3?232:BW;scale=Math.min(cv.width/w,cv.height/BH)/2;};addEventListener('resize',fit);fit();
-  let left=7;for(const k of['sheet','frame','bg','bg1','bg2','bg3','town']){const i=new Image();i.onload=()=>{img[k]=i;if(!--left){for(const col of[null,'#a8582c','#584878']){const b=document.createElement('canvas');b.width=BW;b.height=BH;const x=b.getContext('2d');x.drawImage(img.bg,0,0);if(col){x.globalCompositeOperation='color';x.globalAlpha=.34;x.fillStyle=col;x.fillRect(0,0,BW,BH);x.globalCompositeOperation='multiply';x.globalAlpha=.12;x.fillRect(0,0,BW,BH);}bgs.push(b);}ready=true;RENDER.onready&&RENDER.onready();}};i.src=ATLAS[k];}}
+  const all=Object.keys(ATLAS).filter(k=>k!=='pos'&&k!=='sizes');let left=all.length;for(const k of all){const i=new Image();i.onload=()=>{img[k]=i;if(!--left){for(const col of[null,'#a8582c','#584878']){const b=document.createElement('canvas');b.width=BW;b.height=BH;const x=b.getContext('2d');x.drawImage(img.bg,0,0);if(col){x.globalCompositeOperation='color';x.globalAlpha=.34;x.fillStyle=col;x.fillRect(0,0,BW,BH);x.globalCompositeOperation='multiply';x.globalAlpha=.12;x.fillRect(0,0,BW,BH);}bgs.push(b);}ready=true;RENDER.onready&&RENDER.onready();}};i.src=ATLAS[k];}}
  const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(R(x),R(y),Math.max(1,R(w)),Math.max(1,R(h)));};
  // Silueta de un color: destello del golpe y borde de los blindados
  function flat(n,c){const id=n+c;let t=tint.get(id);if(t)return t;const q=ATLAS.pos[n];t=document.createElement('canvas');t.width=q[2];t.height=q[3];const x=t.getContext('2d');x.drawImage(img.sheet,q[0],q[1],q[2],q[3],0,0,q[2],q[3]);x.globalCompositeOperation='source-in';x.fillStyle=c;x.fillRect(0,0,q[2],q[3]);tint.set(id,t);return t;}
  // x centro, y pies. Los tamaños ya vienen dibujados: nunca se estira un sprite
- function spr(n,x,y,o={}){const q=ATLAS.pos[n],w=q[2],h=q[3];g.save();g.translate(R(x),R(y));if(o.rot){g.translate(0,-(h>>1));g.rotate(R(o.rot/(Math.PI/2))*Math.PI/2);g.translate(0,h>>1);}if(o.flip)g.scale(-1,1);const X=-(w>>1),Y=-h+1;
+ // Trajes: suits={mage:true} cambia los dibujos de ese héroe en todo el juego
+ let suits={};const dressed=n=>{for(const id in suits)if(suits[id]&&n.startsWith(id)){const m=n.slice(id.length);if(m[1]!=='x'&&ATLAS.pos[id+m[0]+'x'+m.slice(1)])return id+m[0]+'x'+m.slice(1);}return n;};
+ function spr(n,x,y,o={}){n=dressed(n);const q=ATLAS.pos[n],w=q[2],h=q[3];g.save();g.translate(R(x),R(y));if(o.rot){g.translate(0,-(h>>1));g.rotate(R(o.rot/(Math.PI/2))*Math.PI/2);g.translate(0,h>>1);}if(o.flip)g.scale(-1,1);const X=-(w>>1),Y=-h+1;
   if(o.edge)for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])g.drawImage(flat(n,o.edge),X+a,Y+b);
   if(o.flat)g.drawImage(flat(n,o.flat),X,Y);else g.drawImage(img.sheet,q[0],q[1],w,h,X,Y,w,h);g.restore();return h;}
  const level=k=>{let b=0;ATLAS.sizes.forEach((s,i)=>{if(Math.abs(s-k)<Math.abs(ATLAS.sizes[b]-k))b=i;});return b;};
@@ -286,95 +288,12 @@ const RENDER=(()=>{
    const A=o.stage<0?[136,NY[0]+8]:spot(o.stage,o.path[o.stage]),B=on?spot(next,o.pick):A,x=mix(A[0],B[0],go),y=mix(A[1],B[1],go)-(on&&go<1?Math.abs(Math.sin(go*12))*4:0);pic('t_party',x-(o.stage<0&&!on?0:7),y-11-(mod(t,1)<.5?1:0));});
   sides(o,t,'Pulsa',o.stage===2||o.stage<0?'una tecla':ex.map(i=>KEYS[i]).join(' o '));if(on)clip(()=>iris(170*(1-ease((o.out-1)/.45))));finish();}
 
- // ---------- Aldea: se ve entera y se entra en cada sitio con clic o con D F J K ----------
- const POS={altar:[78,104],stage:[243,104],gate:[160,90],tavern:[52,158],stall:[160,156],forge:[268,158]},ROW=['tavern','altar','gate','stall','stage','forge'];
- const PLACE={tavern:'Taberna',altar:'Reliquiario',gate:'Mazmorra',stall:'Puesto',stage:'Escenario',forge:'Herrería'},WHAT={tavern:'Elige a tus héroes',altar:'Elige tu reliquia inicial',stage:'Cambia el sonido',forge:'Cambia sus ataques'},THING={gold:'Oro',horn:'Cuerno',leg:'Pata',goo:'Baba',plate:'Chapa',spark:'Chispa'};
  const ALT={archer:['Flecha doble','Dos carriles, tres en cada uno'],bard:['Solo','Carga mucho a la siguiente'],mage:['Meteoro','Un carril, rompe 2 placas'],necro:['Pacto','Elimina a uno más, sin curar'],rogue:['Emboscada','Salta entre los 5 más lejanos'],bomber:['Mecha corta','Revienta lo cercano'],warrior:['Muralla','2 escudos, pero tarda más'],paladin:['Juramento','Da escudo en vez de curar']};
- const TUNE={plain:['Normal','Tu canción, limpia'],radio:['Radio vieja','Suena a radio antigua'],cave:['Gruta','Suena con eco']};
- // Cada vecino habla a su manera; la frase cambia con cada visita
- const SAY={tavern:['Siéntate, héroe','La sopa está casi viva','Aquí nadie paga las rondas','¿Y ese chichón?'],altar:['La grieta susurra...','Algo brilla ahí abajo','No toques eso. Bueno, toca','Soñé con dientes de oro'],forge:['Si no pesa, no sirve','Traeme chapa de la buena','¡Más fuego!','Eso lo arreglo a golpes'],stage:['¡Un, dos, tres y...!','El Tragón desafina','Esta va por los caídos','¿Bailas o peleas?'],stall:['Todo tiene un precio','¿Traes algo bueno?','Cuernos, los mejores','No fío, pero sonrío']};
- const ASK=[['Ando corto de oro...','Solo tengo calderilla'],['¿Cuánto pides?','Me interesa'],['¡Lo necesito ya!','¡Pago lo que sea!']];
- let hot=[],wide=false,view=null;const spot2=(id,x,y,w,h)=>hot.push([id,x,y,w,h]);
- const hit=(px,py)=>{const z=view||scale,x=(px*dpr-cv.width/2)/(z*2)+160,y=(py*dpr-cv.height/2)/(z*2)+90;for(let i=hot.length-1;i>=0;i--){const[id,a,b,w,h]=hot[i];if(x>=a&&x<a+w&&y>=b&&y<b+h)return id;}return null;};
- const button=(k,s,x,y,w,on,id,off)=>{const b=on&&mod(S.time*1.65,1)<.5?1:0;rect(x,y,w,13,DARK);rect(x+1,y+1,w-2,11,off?'#6c5460':on?'#548c58':'#84788a');rect(x+1,y+1,w-2,1,off?'#847078':on?'#a8d078':'#a89ca0');rect(x+3,y+2+b,9,9-b,DARK);rect(x+4,y+3+b,7,7-b,on&&!off?FOE:'#40303f');text(k,x+7.5,y+6.5+b*.5,INK);text(s,x+15,y+6.5,off?'#c0b8b0':INK,{al:'l'});if(id)spot2(id,x,y,w,13);};
- // Precio en iconos; en rojo lo que falta
- function price(c,x,y,T,al='c'){const L=Object.entries(c||{}),W=L.reduce((a,[,n])=>a+13+tw(n)+3,-3);let X=al==='l'?x:x-W/2;for(const[k,n]of L){const have=k==='gold'?T.gold:T.parts[k];pic('i_'+k,X+5,y);text(n,X+11.5,y+.5,have<n?'#b5383c':'#48304c',{al:'l'});X+=13+tw(n)+3;}}
- const bubble=(s,x,y,tail)=>{const w=tw(s)+8,X=Math.max(3,Math.min(317-w,x-w/2));rect(X-1,y-1,w+2,13,DARK);rect(X,y,w,11,'#ece8cc');rect(X,y+10,w,1,'#a89478');text(s,X+w/2,y+5.5,'#48304c');if(tail==null)return;rect(tail-2,y+12,5,1,DARK);rect(tail-1,y+11,3,2,'#ece8cc');rect(tail-1,y+13,2,1,DARK);};
- const lv=(T,b)=>VILLAGE.level(T,b),NEAR={tavern:[-23,4],altar:[27,3],forge:[-37,3],stage:[-3,-11],stall:[0,-15]};
- function land(o,t){const T=o.town,on=o.inside||o.sel;g.drawImage(img.town,0,0);
-  // La grieta de la puerta late con la música
-  for(let i=0;i<9;i++){const u=mod(t*.25+i*.37,1),x=160+Math.sin(i*2.4+t*.4)*(5+i*1.6);if(u<.8)rect(x,86-u*30,u<.4?2:1,u<.4?2:1,i%3?'#58c4c8':'#a84878');}
-  if(on==='gate'){const c=mod(t,1)<.5?GOLD:'#fce49c';for(let a=0;a<=20;a++){const q=Math.PI*a/20;rect(160-Math.cos(q)*27,64-Math.sin(q)*27,2,2,c);}rect(133,64,2,26,c);rect(187,64,2,26,c);}
-  const back=(b)=>{const[x,y]=POS[b],n=lv(T,b);shadow(x,y,b==='stage'||b==='altar'?50:68);const fresh=o.born===b&&o.bornAge<.5;spr('b_'+b+n,x,y-(fresh?R(Math.abs(Math.sin(o.bornAge*12))*4):0),{edge:on===b?(mod(t,1)<.5?GOLD:'#fce49c'):null,flat:fresh&&o.bornAge<.12?'#fcfcf4':null});
-   if(n&&b!=='stage'){const[a,c]=NEAR[b];if(b==='stall'){g.save();g.beginPath();g.rect(x-30,y-46,60,30);g.clip();spr('n_stall_'+(mod(t,1)<.5?0:1),x,y-13);g.restore();}else spr('n_'+b+'_'+(mod(t+.3,1)<.5?0:1),x+a,y+c);}
-   if(b==='stage'&&n)spr('n_stage_'+(mod(t,1)<.5?0:1),x,y-11-(mod(t,2)<.25?2:0));};
-  back('altar');back('stage');
-  // Humo de las chimeneas y luz de los faroles
-  for(const[b,x,y]of[['tavern',60,95],['forge',287,98]])if(lv(T,b)>(b==='tavern'?1:0))for(let i=0;i<4;i++){const u=mod(t*.18+i/4,1);g.globalAlpha=.5*(1-u);const r=2+u*4;rect(x-r/2+Math.sin(u*5+i)*3,y-u*24,r,r,'#8c84a0');g.globalAlpha=1;}
-  back('tavern');back('forge');
-  // Los reclutados se juntan alrededor del fuego
-  // El equipo se sienta al fuego; los demás reclutas pasean por la plaza
-  const crew=VILLAGE.WARES.tavern.map(w=>w[0]).filter(id=>VILLAGE.has(T,'tavern',id)),stand=(id,x,y,i)=>{shadow(x,y,14);spr(id+(mod(t+i*.23,1)<.5?0:1),x,y);},rest=crew.filter(id=>!T.team.includes(id));
-  if(T.lv.tavern){const F=[[99,143],[123,141],[95,163],[127,163]];T.team.forEach((id,i)=>i<2&&stand(id,...F[i],i));g.globalAlpha=.16;rect(94,148,34,10,'#fcd860');g.globalAlpha=1;spr('fire'+Math.floor(mod(t*4,4)),111,156);T.team.forEach((id,i)=>i>1&&stand(id,...F[i],i));}
-  back('stall');if(T.lv.tavern)rest.forEach((id,i)=>stand(id,...[[208,163],[198,145],[185,163],[217,134]][i],i+4));
-  // Más vecinos cuanto más crece
-  [[222,120],[108,126]].forEach(([x,y],i)=>{if(VILLAGE.total(T)>i*3+1){const u=Math.sin(t*.3+i*2)*9;shadow(x+u,y,13);spr('c_'+i+'_'+(mod(t*2,1)<.5?0:1),x+u,y,{flip:Math.cos(t*.3+i*2)<0});}});
-  // Hilera de faroles entre el escenario y la herrería, cuando la aldea ya va bien
-  if(VILLAGE.total(T)>5)for(let i=0;i<9;i++){const u=i/8,x=mix(110,210,u),y=100+Math.sin(u*Math.PI)*7;rect(x,y,2,3,mod(t+i*.5,2)<1?'#fce49c':GOLD);rect(x,y-1,2,1,DARK);}
-  for(const p of S.parts){const r=p.k>.4?p.r:1;rect(p.x,p.y,r,r,p.c);}}
- function purse(T,o){let x=4;const L=[['gold',T.gold],...VILLAGE.PARTS.map(k=>[k,T.parts[k]])],W=L.reduce((a,[,n])=>a+15+tw(n)+4,2);rect(2,2,W+2,14,DARK);rect(3,3,W,12,'#543c54');rect(3,3,W,1,'#6c5460');for(const[k,n]of L){pic('i_'+k,x+6,9);text(n,x+13,9.5,k==='gold'?'#fce49c':INK,{al:'l'});x+=15+tw(n)+4;}}
- function town(o){if(!ready)return;const t=S.time*1.65,T=o.town,z=ease(o.zoom);hot=[];wide=true;S.gray=0;S.shake=0;
-  g.setTransform(2,0,0,2,0,0);g.globalAlpha=1;rect(0,0,BW,BH,'#302430');
-  if(z>0&&o.last){const[bx,by]=POS[o.last],cx=bx,cy=by-(o.last==='stall'?20:28),k=1+z;g.setTransform(2*k,0,0,2*k,R(2*(mix(cx,57,z)-cx*k)),R(2*(mix(cy,86,z)-cy*k)));}
-  land(o,t);g.setTransform(2,0,0,2,0,0);
-  if(z>.95&&o.inside)inside(o,t);else if(!o.inside&&z<.05)outside(o,t);
-  purse(T,o);if(o.leave>0){const r=190*(1-ease(o.leave/.7));for(let y=0;y<BH;y++){const d=Math.abs(y-72),w=d<r?Math.sqrt(r*r-d*d):0;rect(0,y,Math.max(1,160-w),1,DARK);rect(160+w,y,Math.max(1,160-w),1,DARK);}}finish();wide=false;}
- function outside(o,t){const T=o.town;
-  for(const b of ROW){const[x,y]=POS[b],s=ATLAS.pos['b_'+b+lv(T,b)]||[0,0,54,54];spot2('go:'+b,x-s[2]/2,y-s[3],s[2],s[3]+4);
-   if(b!=='gate'&&b!==o.sel&&VILLAGE.ready(T,b)){const Y=y-s[3]-9-(mod(t,1)<.5?1:0);rect(x-4,Y-5,9,11,DARK);rect(x-3,Y-4,7,9,GOLD);rect(x-3,Y-4,7,1,'#fce49c');text('!',x+.5,Y+.5,'#48304c',{u:1});}}
-  // Cartel del sitio elegido
-  const b=o.sel,[x,y]=POS[b],n=lv(T,b),name=PLACE[b],c=VILLAGE.next(T,b),sub=b==='gate'?'Bajar con tu equipo':b==='stall'?T.clients.length?T.clients.length+(T.clients.length>1?' clientes esperan':' cliente espera'):'Vuelve tras la próxima partida':n?WHAT[b]:'En ruinas',w=Math.max(tw(name,2),tw(sub),n||!c?0:50)+12,h=n||!c?22:34,X=Math.max(8,Math.min(312-w,x-w/2)),Y=b==='gate'?20:y>120?R(y-ATLAS.pos['b_'+b+n][3]-h-5):y+3;
-  rect(X-1,Y-1,w+2,h+2,DARK);rect(X,Y,w,h,'#d8d4b4');rect(X,Y+h-2,w,2,'#a89478');text(name,X+w/2,Y+7,n?'#48304c':'#8c3c50',{u:2});text(sub,X+w/2,Y+16.5,'#6c5460');if(!n&&c)price(c,X+w/2,Y+26,T);
-  if(o.talk&&o.talkAge<5&&o.talk!==b&&!(POS[o.talk][0]<130&&x<130||POS[o.talk][0]>190&&x>190)){const[a,q]=POS[o.talk],N=NEAR[o.talk];bubble(o.line,a+N[0],q+N[1]-(o.talk==='stall'?32:36),a+N[0]);}
-  button('D','',4,164,14,0,'key:0');button('F','Mover',18,164,40,0,'key:1');const lead=b==='gate';button('J',b==='gate'?'¡Bajar!':n?'Entrar':'Reparar',118,164,84,!lead||true,'key:2',!n&&!VILLAGE.can(T,c));if(!lead)button('K','Mazmorra',256,164,60,0,'key:3');
-  rect(288,2,30,13,DARK);rect(289,3,28,11,'#543c54');text('Menú',303,8.5,INK);spot2('menu',286,0,34,17);}
- const stars=(n,x,y)=>{for(let i=0;i<2;i++){rect(x+i*9,y,7,7,DARK);rect(x+1+i*9,y+1,5,5,i<n?GOLD:'#847078');if(i<n)rect(x+1+i*9,y+1,5,1,'#fce49c');}};
- function icon(b,id,x,y,t,flat){if(b==='altar')return pic(id==='luck'?'i_luck':'r_'+id,x,y);if(b==='stage')return pic('i_'+id,x,y);spr(id+(flat?'0':mod(t,1)<.5?0:1)+'',x,y+12,{flat:flat?'#40303f':null});}
- function inside(o,t){const T=o.town,b=o.inside,n=lv(T,b);rect(116,0,204,BH,DARK);rect(118,0,202,BH,'#302430');spot2('key:3',0,18,116,162);
-  const say=b==='stall'&&T.clients[0]&&!o.deal?null:o.line;if(say&&b!=='stall'&&n)bubble(say,57,146);
-  paper(128,22,182,134);text(PLACE[b],134,33,'#48304c',{u:2,al:'l'});if(b==='stall')return stallIn(o,t);stars(T.lv[b],286,29);rect(133,41,172,1,'#a89478');
-  const c=VILLAGE.next(T,b);
-  if(!n){text('En ruinas',219,62,'#8c3c50',{u:2});text(WHAT[b],219,76,'#6c5460');text('Para repararlo:',219,94,'#847058');price(c,219,107,T);button('J',VILLAGE.can(T,c)?'Reparar':'Te falta material',172,122,94,1,'key:2',!VILLAGE.can(T,c));button('K','Volver',256,164,58,0,'key:3');return;}
-  const L=o.list,W=VILLAGE.WARES[b];
-  L.forEach((id,i)=>{const on=o.item===i;if(id==='up'){return;}const x=134+(i%4)*43,y=44+Math.floor(i/4)*31,w=W.find(q=>q[0]===id),own=VILLAGE.has(T,b,id),shut=n<w[1],use=own&&VILLAGE.using(T,b,id),col=use?'#548c58':own?'#847078':'#5c4c60';
-   rect(x-1,y-1,41,31,on?(mod(t,1)<.5?GOLD:'#fcfcf4'):DARK);if(on)rect(x-2,y-2,43,33,DARK),rect(x-1,y-1,41,31,mod(t,1)<.5?GOLD:'#fce49c');rect(x,y,39,29,col);rect(x,y,39,1,shade2(col));icon(b,id,x+19.5,y+14,t+i*.2,shut);
-   if(use){rect(x+30,y+1,8,8,DARK);rect(x+31,y+2,6,6,'#a8d078');rect(x+32,y+5,1,1,DARK);rect(x+33,y+6,1,1,DARK);rect(x+34,y+4,1,2,DARK);rect(x+35,y+3,1,1,DARK);}
-   if(shut){rect(x+15,y+10,10,10,DARK);rect(x+16,y+14,8,5,GOLD);rect(x+18,y+11,4,3,'#c4ccd0');rect(x+19,y+12,2,2,DARK);}
-   if((b==='tavern'||b==='forge')){rect(x+1,y+1,7,8,DARK);text(KEYS[RULES.HEROES[id].l],x+4.5,y+5,LIT[RULES.HEROES[id].l]);}
-   spot2('item:'+i,x-1,y-1,41,31);});
-  // Ficha de lo elegido
-  const id=L[o.item],y0=L.length>5?107:81;let title,does,act='',off=false,cost=null;
-  if(id==='up'){title='Mejorar '+PLACE[b].toLowerCase();does=b==='stage'?'Trae otro sonido':b==='tavern'?'Llegan dos héroes más':b==='altar'?'Trae tres reliquias más':'Cuatro ataques más';cost=c;act=VILLAGE.can(T,c)?'Mejorar':'Te falta material';off=!VILLAGE.can(T,c);}
-  else{const w=W.find(q=>q[0]===id),own=VILLAGE.has(T,b,id),use=VILLAGE.using(T,b,id);
-   if(b==='tavern'){title=NAME[id];does=T.alts[id]?ALT[id][1]:DOES[id][0];}if(b==='altar'){title=id==='luck'?'A la suerte':RELIC[id][0];does=id==='luck'?'Tres al azar antes de bajar':RELIC[id][1](RULES.PERKS[id][0]);}if(b==='forge'){title=ALT[id][0]+' ('.slice(0,0);does=NAME[id]+': '+ALT[id][1].toLowerCase();}if(b==='stage'){title=TUNE[id][0];does=TUNE[id][1];}
-   if(n<w[1]){act='Mejora el edificio';off=true;}else if(!own){cost=w[2];off=!VILLAGE.can(T,cost);act=off?'Te falta material':b==='tavern'?'Reclutar':'Comprar';}else if(use&&b!=='forge'){act=b==='tavern'?'En tu equipo':'Elegido';off=true;}else act=b==='tavern'?'Al equipo: tecla '+KEYS[RULES.HEROES[id].l]:b==='forge'?use?'Volver al normal':'Usar este ataque':'Elegir';}
-  text(title,134,y0+3,id==='up'?'#345c54':'#48304c',{al:'l',u:1});text(does,134,y0+12,'#6c5460',{al:'l'});if(cost)price(cost,134,y0+24,T,'l');
-  button('J',act,212,y0+17,92,1,'key:2',off);
-  if(c){const i=L.indexOf('up'),on=o.item===i,yy=145;rect(133,yy-5,172,1,'#a89478');rect(134,yy-3,170,11,on?(mod(t,1)<.5?GOLD:'#fce49c'):'#a89478');rect(135,yy-2,168,9,on?'#ece8cc':'#c0b89c');text('Mejorar edificio',140,yy+2.5,'#345c54',{al:'l'});price(c,226,yy+2,T,'l');spot2('item:'+i,134,yy-4,170,13);}
-  button('D','',124,164,14,0,'key:0');button('F','Mover',138,164,42,0,'key:1');button('K','Volver',256,164,58,0,'key:3');}
- const shade2=c=>blend(c,'#fcfcf4',.25);
- // El puesto: el cliente dice cómo anda de dinero y tú eliges el precio
- function stallIn(o,t){const T=o.town,d=o.deal,c=d?d.c:T.clients[0];rect(133,41,172,1,'#a89478');
-  if(!c){text('Hoy no viene nadie más',219,74,'#6c5460');text('Vuelve tras la próxima partida',219,86,'#847058');spr('n_stall_'+(mod(t,1)<.5?0:1),219,120);bubble(o.line,57,146);button('K','Volver',256,164,58,0,'key:3');return;}
-  const who=['c_0','c_1','n_tavern','n_altar'][c.who],out=d?ease((d.age-.7)/.5)*-60:0;rect(134,46,56,60,DARK);rect(135,47,54,58,'#4c8088');rect(135,47,54,14,'#3f6a74');rect(135,92,54,13,'#94684c');rect(135,92,54,1,'#d89c60');g.save();g.beginPath();g.rect(135,47,54,45);g.clip();spr(who+'_'+(mod(t*(c.mood>1?2:1),1)<.5?0:1),162+out,(c.who<2?91:95)-(d&&d.ok&&d.age<.6?R(Math.abs(Math.sin(d.age*14))*5):0));g.restore();
-  if(c.mood>1&&!d&&mod(t*2,1)<.5)for(const x of[147,176])rect(x,62,2,3,'#9cd8f0');
-  text(d?d.ok?'¡Trato hecho!':'¡Eso es un robo!':ASK[c.mood][c.say],249,53,d?d.ok?'#345c54':'#b5383c':'#48304c');text(d?'':'Quiere '+c.n+' de:',249,68,'#847058');
-  if(d){text(d.ok?'+'+d.gold+' de oro':'Se fue sin comprar',249,84,d.ok?'#a8683c':'#6c5460',{u:d.ok?2:1});return;}
-  for(let i=0;i<c.n;i++)pic('i_'+c.part,249+(i-(c.n-1)/2)*13,79);text(THING[c.part],249,90,'#48304c');text('Tienes '+T.parts[c.part],249,99,'#847058');
-  const P=VILLAGE.prices(c);['Barato','Justo','Caro'].forEach((s,i)=>{const x=134+i*58;rect(x,112,54,30,DARK);rect(x+1,113,52,28,['#4470b4','#548c58','#a8683c'][i]);rect(x+1,113,52,1,['#78acdc','#a8d078','#e8ac48'][i]);const b=mod(t,1)<.5?1:0;rect(x+3,115+b,10,10-b,DARK);rect(x+4,116+b,8,8-b,FOE);text(KEYS[i],x+8,120+b*.5,INK);text(s,x+33,120,INK);pic('i_gold',x+20,133);text(P[i],x+28,133.5,'#fce49c',{al:'l',u:2});spot2('key:'+i,x,112,54,30);});
-  text('Si pides de más, se va',219,149,'#847058');button('K','Volver',256,164,58,0,'key:3');}
+ let wide=false,view=null;
+ // Caja de herramientas para town.js, que dibuja la aldea
+ const kit={rect,spr,pic,text,tw,wrap,paper,puff,shadow,mix,cl,ease,mod,R,blend,NAME,DOES,RELIC,ALT,KEYS,INK,DARK,FOE,GOLD,EL,LIT,LOW,get g(){return g;},get S(){return S;},get img(){return img;},get ready(){return ready;},finish(){wide=true;finish();wide=false;},at(px,py){const z=view||scale;return[(px*dpr-cv.width/2)/(z*2)+160,(py*dpr-cv.height/2)/(z*2)+90];}};
  // Lo que traes a la aldea, en los paneles de la máquina
- function spoils(h){if(!h)return;text('Traes',24,54,'#6c5460');pic('i_gold',17,69);text('+'+h.gold,23,69.5,'#8c4438',{al:'l'});text('para la',24,141,'#c0b8b0');text('aldea',24,152,GOLD);const L=Object.entries(h.parts);L.forEach(([k,n],i)=>{pic('i_'+k,288,53+i*9-(L.length>4?1:0));text('+'+n,295,53.5+i*9-(L.length>4?1:0),'#48304c',{al:'l'});});if(!L.length)text('Sin piezas',296,69,'#847058');text('Piezas',296,122,'#c0b8b0');text('de hoy',296,133,GOLD);}
+ function spoils(h){if(!h)return;text('Traes',24,54,'#6c5460');pic('i_gold',17,69);text('+'+h.gold,23,69.5,'#8c4438',{al:'l'});const Q=h.quest;text(Q?'Encargo':'para la',24,141,'#c0b8b0');text(Q?Q.ok?'¡Hecho!':Q.got+' de '+Q.n:'aldea',24,152,Q&&Q.ok?'#a8d078':GOLD);const L=Object.entries(h.parts);L.forEach(([k,n],i)=>{pic('i_'+k,288,53+i*9-(L.length>4?1:0));text('+'+n,295,53.5+i*9-(L.length>4?1:0),'#48304c',{al:'l'});});if(!L.length)text('Sin piezas',296,69,'#847058');text('Piezas',296,122,'#c0b8b0');text('de hoy',296,133,GOLD);}
 
  // Final de la partida: el recorrido, dónde caíste y lo que te espera
  function resultRun(o){const a=o.age,won=o.why==='won',f=ease(a/.9),bs=o.stage>2;base(0,bs?-1:o.stage);g.globalAlpha=.4;clip(()=>rect(0,0,BW,BH,DARK));g.globalAlpha=1;g.drawImage(img.frame,0,0);paper(98,28,124,122);spoils(o.haul);
@@ -391,5 +310,5 @@ const RENDER=(()=>{
   if(a>.5){rect(110,75,32,34,DARK);rect(111,76,30,32,'#c0b8b0');rect(111,76,30,2,'#84788a');spr(o.feature+'0_0',126,104);text(o.fresh?'¡Nuevo piso!':'Otro piso',148,82,'#847058',{al:'l'});text(FLOOR[o.next],148,92,'#48304c',{al:'l',u:2});text({horn:'Más cornudos',jump:'Más saltones',split:'Más divisores'}[o.feature],148,102,'#8c3c50',{al:'l'});}
   opt('J',won?'Otra vez':'Revancha',112,121,1);opt('K','Ir a '+FLOOR[o.next],166,121,0);opt('D','Menú',112,135,0);if(o.offerEasy)opt('F','Probar fácil',166,135,0);finish();}
  function pause(tuto){if(!ready)return;g.setTransform(2,0,0,2,0,0);g.globalAlpha=.5;rect(0,0,BW,BH,DARK);g.globalAlpha=1;paper(122,62,76,tuto?62:50);text('Pausa',160,76,'#48304c',{u:2});opt('J','Seguir',138,90,1);opt('D','Menú',138,103,0);if(tuto)opt('K','Saltar tutorial',138,116,0);const s=S.shake;S.shake=0;finish();S.shake=s;}
- return{town,hit,SAY,coach:true,slot:true,perks:true,cards,map,rooms:2.1,heroes:true,guests:true,outro:3.1,init,reset,events,update,game,menu,result,pause,lane:x=>Math.max(0,Math.min(3,Math.floor((x*dpr-cv.width/2)/(scale*2)/LW+2))),press:l=>{S.press[l]=1;},get fx(){return S;},onready:null};
+ return{kit,wear:o=>{suits={...o};},coach:true,slot:true,perks:true,cards,map,rooms:2.1,heroes:true,guests:true,outro:3.1,init,reset,events,update,game,menu,result,pause,lane:x=>Math.max(0,Math.min(3,Math.floor((x*dpr-cv.width/2)/(scale*2)/LW+2))),press:l=>{S.press[l]=1;},get fx(){return S;},onready:null};
 })();

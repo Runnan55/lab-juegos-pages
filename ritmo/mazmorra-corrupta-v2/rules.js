@@ -165,9 +165,9 @@ const RULES=(()=>{
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({alts,onsets,seed=1,floor=0,easy=false,slot=false,room=-1,hard=false,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null,coach=false}){
+ function createGame({alts,onsets,seed=1,floor=0,easy=false,slot=false,room=-1,hard=false,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null,coach=false,meal=null}){
   let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(perks?SLOT.relicHp:team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=(hard?HARD:ROOMS)[room]||null,chart=(coach?[]:buildChart(onsets,seed,floor,easy,spins,rm,known,guest)).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
-  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:coach?1e9:rm?rm.beats:BEATS,coach:coach?{i:0,tries:0,wave:false,ok:null,at:-9}:null,hp:life,maxHp:HP,fasts:0,kills:0,kinds:{},alts:alts||{},lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
+  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:coach?1e9:rm?rm.beats:BEATS,coach:coach?{i:0,tries:0,wave:false,ok:null,at:-9}:null,hp:life,maxHp:HP,fasts:0,kills:0,kinds:{},alts:alts||{},meal:meal||{},lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
  // Zona larga: se puede golpear hasta medio tiempo antes. Pega menos que hacerlo en la línea
@@ -203,7 +203,7 @@ const RULES=(()=>{
  function shove(g,f,beats){const to=f.b+beats,other=g.foes.find(o=>o!==f&&o.state==='live'&&o.l===f.l&&Math.abs(o.b-to)<.4);
   if(other){emit(g,'crash',{f,other});kill(g,f,'ice');zap(g,other,'ice');return;}
   f.from={b0:g.beat,p0:(f.b-g.beat)/APPROACH,l:f.l,b1:Math.min(to,g.beat+1)};f.b=to;emit(g,'shove',{f});}
- const need=(g,l)=>g.team?HEROES[g.team[l].id].need+(g.alts.warrior&&g.team[l].id==='warrior'?4:0):WEAPONS[l].need;
+ const need=(g,l)=>g.team?HEROES[g.team[l].id].need+(g.alts.warrior&&g.team[l].id==='warrior'?4:0)-(g.meal.need||0):WEAPONS[l].need;
  // Ataque de un héroe. echo: la copia del legendario, que pega la mitad al jefe
  function cast(g,l,{id,rar},echo=false,twin=false){
   if(g.over)return;const v=HEROES[id].val[Math.min(1,rar)],alt=!!g.alts[id],all=g.foes.filter(f=>target(g,f)).sort((a,b)=>a.b-b.b||a.l-b.l),live=f=>f.state==='live',ev={l,id,rar,echo,twin,alt,targets:[]};let hit=[],extra=0;
@@ -268,7 +268,7 @@ const RULES=(()=>{
  function fail(g,f,k=1){
   if(f.group!=null&&g.spared===f.group)return;
   if(g.shield>0){g.shield--;g.blocks++;if(f.group!=null)g.spared=f.group;emit(g,'block',{f,l:f.l});const s=perk(g,'spikes');if(s){const q=g.foes.filter(o=>target(g,o)&&o.b-g.beat<APPROACH*.6);proc(g,'spikes',{l:f.l});q.forEach(o=>{for(let i=0;i<s;i++)zap(g,o,'spikes');});hurtBoss(g,12*s+DMG.shotFoe*q.length);}return;}
-  g.misses++;g.combo=0;g.streak=0;g.muted=true;if(!g.coach)g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1)*(perk(g,'fast')||1)*k*(f.type==='bomb'?2:f.type==='trio'?.4:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0)end(g,'dead');}
+  g.misses++;g.combo=0;g.streak=0;g.muted=true;if(!g.coach)g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1)*(g.meal.hurt||1)*(perk(g,'fast')||1)*k*(f.type==='bomb'?2:f.type==='trio'?.4:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0)end(g,'dead');}
  // Tutorial: cada lección es una tanda de monstruos [carril, tiempo, placas]. No quita vida, y si sale mal se repite.
  // Al tercer intento sigue igual: nadie se queda atascado
  const LESSONS=[
