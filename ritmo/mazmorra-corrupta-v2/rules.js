@@ -15,7 +15,8 @@ const RULES=(()=>{
  const GUESTS=['worm','trio','bomb'];
  function guests(seed){const r=rng(seed*7+3),a=GUESTS.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a.slice(0,2);}
  // from: compás en que entra; intro: dos compases a solas para conocerlo
- const guestsFor=(stage,g)=>stage===0?[{type:g[0],from:11,intro:true}]:stage===1?[{type:g[0],from:1.5},{type:g[1],from:5,intro:true}]:[{type:g[0],from:2},{type:g[1],from:4}];
+ // met: cuántos invitados ya se presentaron (depende del camino). Con el jefe solo vuelven los conocidos
+ const guestsFor=(stage,g,met=stage<2?stage:2)=>stage===3?[{type:g[0],from:2},{type:g[1],from:4}].slice(0,Math.max(1,met)):!met?[{type:g[0],from:11,intro:true}]:met===1?[{type:g[0],from:1.5},{type:g[1],from:5,intro:true}]:[{type:g[0],from:1.5},{type:g[1],from:3}];
  const WEAPONS=[
   {id:'fire',need:9},  // 1 de daño a su carril y quema a quien sobreviva
   {id:'ice',need:9},   // 1 de daño a su carril y retrasa dos tiempos a quien sobreviva
@@ -35,9 +36,9 @@ const RULES=(()=>{
   paladin:{l:3,need:12,val:[8,14]}    // cura y quita una placa a todos los que llevan
  },TEAM=['archer','mage','rogue','warrior'].map(id=>({id,rar:0})),MAXSHIELD=3;
  // Botín de la puerta: tres cartas de carriles distintos. Siempre hay al menos una mejora y un héroe nuevo, y nunca se pierde rareza
- function loot(seed,stage,team){
+ function loot(seed,stage,team,luck=0){
   const r=rng(seed*13+stage+900),lanes=[0,1,2,3];for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[lanes[i],lanes[j]]=[lanes[j],lanes[i]];}
-  return lanes.slice(0,3).map((l,i)=>{const now=team[l],swap=i===1||i===2&&r()<.5;return{l,id:swap?Object.keys(HEROES).find(k=>HEROES[k].l===l&&k!==now.id):now.id,rar:Math.min(2,now.rar+1),swap};}).sort((a,b)=>a.l-b.l);
+  return lanes.slice(0,3).map((l,i)=>{const now=team[l],swap=i===1||i===2&&r()<.5;return{l,id:swap?Object.keys(HEROES).find(k=>HEROES[k].l===l&&k!==now.id):now.id,rar:Math.min(2,now.rar+1+luck),swap};}).sort((a,b)=>a.l-b.l);
  }
  // Reliquias (pasivas): valor en [común, raro, legendario]. g.perks = {id: rareza}
  const PERKS={
@@ -50,10 +51,31 @@ const RULES=(()=>{
   spikes:[1,2,3]      // da escudos al entrar en la sala y, al gastar uno, quita N placas a todo lo cercano
  },perk=(g,id)=>g.perks&&g.perks[id]!=null?PERKS[id][g.perks[id]]:0;
  // Tres reliquias distintas. step: 0 al empezar, 1 y 2 en las puertas. Una repetida solo sale si sube de rareza
- function perkCards(seed,step,owned={}){
-  const r=rng(seed*17+step+300),odds=[[.8,.2],[.45,.42],[.2,.45]][step],ids=Object.keys(PERKS).filter(k=>!(owned[k]>1));
+ function perkCards(seed,step,owned={},gold=false){
+  const r=rng(seed*17+step+300),odds=gold?[0,0]:[[.8,.2],[.45,.42],[.2,.45],[.05,.4]][Math.min(3,step)],ids=Object.keys(PERKS).filter(k=>!(owned[k]>1));
   for(let i=ids.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]];}
   return ids.slice(0,3).map(id=>{const z=r(),rar=z<odds[0]?0:z<odds[0]+odds[1]?1:2,up=owned[id]!=null;return{id,rar:up?Math.min(2,Math.max(rar,owned[id]+1)):rar,up};});
+ }
+ // Mapa: tres paradas y el jefe. La primera es fija; en las otras dos se elige entre las que conecta el camino.
+ // kind: normal, hard (más monstruos, mejores cartas), rest, chest (reliquia legendaria por vida) o mystery (real dice qué es)
+ const LINKS=[[0,1],[0,1,2],[1,2]],STOPS=3,REST=40,TOLL=30,fight=n=>n.kind==='normal'||n.kind==='hard';
+ function makeMap(seed){
+  const r=rng(seed*19+41),pick=a=>a[Math.floor(r()*a.length)],mix=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  const node=(kind,prize)=>{const n={kind,prize:kind==='normal'||kind==='hard'?prize:null};if(kind==='mystery'){const z=r();n.real=node(z<.35?'hard':z<.55?'normal':z<.75?'rest':'chest',pick(['hero','relic']));n.real.luck=1;}if(kind==='hard')n.luck=1;return n;};
+  const row=kinds=>{const p=mix(['hero','relic']);let i=0;return mix(kinds.map(k=>node(k,p[i++%2])));},open=a=>LINKS.every(l=>l.some(j=>fight(a[j])));
+  const a=row(['normal','hard',pick(['rest','chest','mystery'])]);let b;do b=row([pick(['normal','hard']),'rest',pick(['mystery','chest','hard','normal'])]);while(!open(b));
+  return[[node('normal','hero')],a,b];
+ }
+ const exits=(map,stage,at)=>stage+1>=STOPS?[]:stage<0?[0]:stage===0?[0,1,2]:LINKS[at];
+ // Cartas de una parada y lo que hace cada una. run={hp,team,perks}
+ function prizeCards(seed,stage,node,run){
+  if(node.kind==='chest')return perkCards(seed,stage+1,run.perks,true).map(c=>({...c,relic:true,toll:TOLL}));
+  if(node.kind==='rest'){const r=rng(seed*23+stage),up=[0,1,2,3].filter(l=>run.team[l].rar<2).sort((a,b)=>run.team[a].rar-run.team[b].rar||a-b);while(up.length>2)up.splice(Math.floor(r()*up.length),1);return[{heal:REST,rar:0},...up.sort((a,b)=>a-b).map(l=>({l,id:run.team[l].id,rar:run.team[l].rar+1,swap:false}))];}
+  return node.prize==='relic'?perkCards(seed,stage+1+(node.luck||0),run.perks).map(c=>({...c,relic:true})):loot(seed,stage,run.team,node.luck||0);
+ }
+ function take(run,c){
+  if(!c)return run;const o={...run};if(c.heal)o.hp=Math.min(HP,run.hp+c.heal);else if(c.relic){o.perks={...run.perks,[c.id]:c.rar};if(c.toll)o.hp=Math.max(1,run.hp-c.toll);}
+  else{o.team=run.team.slice();o.team[c.l]={id:c.id,rar:c.rar};if(c.swap&&run.charge){o.charge=run.charge.slice();o.charge[c.l]=0;}}return o;
  }
  // Pisos: cambian qué enemigo abunda
  const FLOORS=[
@@ -66,7 +88,7 @@ const RULES=(()=>{
 
  // El Tragón: gira cada 4 compases. Los rodillos paran uno por tiempo y el resultado decide la frase siguiente.
  // Mientras gira baja la bola de la palanca: con un Perfecto se traba y el ataque sale debilitado
- const PHRASE=16,SLOT={hp:1570,teamHp:1710,relicHp:1900,jam:30,coinHeal:1,hazards:['skull','eye','gem']};
+ const PHRASE=16,SLOT={hp:1570,teamHp:1710,relicHp:1880,jam:30,coinHeal:1,hazards:['skull','eye','gem']};
  function slotSpins(seed){
   const r=rng(seed+500),mixed=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
   // Siempre hay un respiro de monedas tras dos ataques; el orden de los ataques cambia con la semilla
@@ -78,8 +100,12 @@ const RULES=(()=>{
  // Salas normales: se superan aguantando hasta el final. level: de cuán lleno empieza a cuán lleno acaba (menos = más enemigos)
  const ROOMS=[
   {id:'cells',beats:88,hurt:3,level:[2.6,2],bounce:.42,cap:[1,2],chord:.06,mix:{horn:5,jump:4,split:0,wall:0},open:[['horn',0],['jump',7]]},
-  {id:'foundry',beats:88,hurt:4,level:[1.95,1.25],bounce:.5,cap:[2,3],chord:.26,mix:{horn:3,jump:2,split:4,wall:3},open:[['horn',0],['jump',0],['split',2],['wall',9]]}
+  {id:'foundry',beats:88,hurt:4,level:[1.95,1.25],bounce:.5,cap:[2,3],chord:.26,mix:{horn:3,jump:2,split:4,wall:3},open:[['horn',0],['jump',0],['split',2],['wall',9]]},
+  {id:'crypt',beats:88,hurt:4,level:[1.8,1.2],bounce:.52,cap:[2,3],chord:.26,mix:{horn:2,jump:4,split:3,wall:3},open:[['horn',0],['jump',0],['split',0],['wall',0]]}
  ],HEAL=25; // vida que se recupera al cruzar la puerta
+
+ ROOMS.forEach((m,i)=>m.i=i);
+ const HARD=ROOMS.map(m=>({...m,hard:true,hurt:m.hurt+1,bounce:m.bounce+.12,level:m.level.map(v=>v-.35)}));
 
  // Reparte enemigos sobre los golpes reales de la batería. Reserva los huecos donde vuelve cada rebote
  function buildChart(onsets,seed,floor,easy,spins,hall,known,guest=[]){
@@ -139,8 +165,8 @@ const RULES=(()=>{
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null}){
-  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(perks?SLOT.relicHp:team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known,guest).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
+ function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,hard=false,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null}){
+  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(perks?SLOT.relicHp:team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=(hard?HARD:ROOMS)[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known,guest).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
   return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
@@ -260,6 +286,6 @@ const RULES=(()=>{
  const missing=g=>Math.max(1,Math.ceil(g.boss/Math.max(2,g.hits?g.hitDealt/g.hits:2)));
  // Tirada en curso y ataque activo en un momento dado
  const attackAt=(g,beat)=>g.spins&&g.spins.find(q=>beat>=q.start-5&&beat<q.start+PHRASE-5)||null,spinning=(g,beat)=>g.spins&&g.spins.find(q=>beat>=spinAt(q)&&beat<q.start-5)||null;
- return{PERKS,perk,perkCards,offbeat,GUESTS,guests,guestsFor,release,HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
+ return{makeMap,exits,prizeCards,take,fight,STOPS,HARD,PERKS,perk,perkCards,offbeat,GUESTS,guests,guestsFor,release,HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
 })();
 if(typeof module!=='undefined')module.exports=RULES;
