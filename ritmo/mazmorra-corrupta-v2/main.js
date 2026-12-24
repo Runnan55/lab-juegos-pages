@@ -10,7 +10,7 @@
  function start(floor,sd){
   if(loading)return;loading=true;
   AUDIO.state.judge=save.judge||0;AUDIO.state.volume=save.volume;
-  AUDIO.init().then(()=>{loading=false;save.floor=floor;seed=sd;G=RULES.createGame({onsets:ONSETS,seed,floor,easy:save.easy});RENDER.reset(save.calm);plan.clear();res=null;over=0;AUDIO.play();mode='play';},()=>{loading=false;mode='menu';});
+  AUDIO.init().then(()=>{loading=false;save.floor=floor;seed=sd;G=RULES.createGame({onsets:ONSETS,seed,floor,easy:save.easy,slot:RENDER.slot});RENDER.reset(save.calm);plan.clear();res=null;over=0;AUDIO.play();mode='play';},()=>{loading=false;mode='menu';});
  }
  function finish(){
   const pct=Math.round((1-G.boss/G.maxBoss)*100),sorted=G.errors.slice().sort((a,b)=>a-b),med=sorted.length>25?Math.round(sorted[sorted.length>>1]*1000):0;
@@ -32,20 +32,21 @@
  $.addEventListener('pointerdown',e=>{e.preventDefault();key(RENDER.lane(e.clientX,e.clientY),true);});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
  // Eventos de las reglas -> sonido
- function sounds(){for(const e of G.events){if(AUDIO.fx[{end:e.why==='won'?'won':'lost'}[e.t]||e.t])AUDIO.fx[{end:e.why==='won'?'won':'lost'}[e.t]||e.t](e);if(e.t==='miss')AUDIO.mute(true);if(e.t==='hit'){AUDIO.mute(false);if(!bot)AUDIO.learn(e.err*60000/RULES.BPM);}if(e.t==='end')AUDIO.fade();}}
+ function sounds(){for(const e of G.events){if(AUDIO.fx[{end:e.why==='won'?'won':'lost'}[e.t]||e.t])AUDIO.fx[{end:e.why==='won'?'won':'lost'}[e.t]||e.t](e);if(e.t==='kill'&&e.f.type==='coin')AUDIO.fx.coin();if(e.t==='miss')AUDIO.mute(true);if(e.t==='hit'){AUDIO.mute(false);if(!bot)AUDIO.learn(e.err*60000/RULES.BPM);}if(e.t==='end')AUDIO.fade();}}
  // Jugador automático para probar: ?bot=0.95
  function autoplay(b){for(const f of G.foes){if(G.over)break;if(f.state!=='live'||f.b-b>.4)continue;const k=f.id+'@'+f.b;if(!plan.has(k))plan.set(k,roll()<bot?f.b+(roll()-.5)*.1:1e9);if(b>=plan.get(k)){plan.set(k,1e9);RENDER.press(f.l);RULES.press(G,f.l,b);}}}
  let last=performance.now();
  function frame(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
-  if(mode==='play'){let b;if(!G.over){b=AUDIO.beat(dt);RULES.step(G,b);if(bot)autoplay(b);}else{over+=dt;b=G.beat+over*RULES.BPM/60*.35;}sounds();RENDER.events(G);RENDER.update(G,dt,b);RENDER.game(G,b);if(G.over&&over>(G.over==='won'?1.9:1.1))finish();}
+  if(mode==='play'){let b;if(!G.over){b=AUDIO.beat(dt);RULES.step(G,b);if(bot)autoplay(b);}else{over+=dt;b=G.beat+over*RULES.BPM/60*.35;}sounds();RENDER.events(G);RENDER.update(G,dt,b);RENDER.game(G,b);if(G.over&&over>(G.over==='won'?RENDER.outro||1.9:RENDER.slot?1.7:1.1))finish();}
   else if(mode==='pause'){RENDER.game(G,G.beat);RENDER.pause();}
   else{RENDER.update(null,dt,0);if(mode==='menu')RENDER.menu({floor:save.floor,easy:save.easy,calm:save.calm,volume:save.volume,loading});else{res.age+=dt;RENDER.result(res);}}
   requestAnimationFrame(frame);
  }
  // Capturas sin sonido: ?captura=90&bot=0.95&piso=1 simula hasta ese tiempo y congela la imagen.
+ // Con &tras=1.5 enseña lo que pasa ese tiempo después del final.
  // Con &arma=fire|ice|bolt|wind|miss se detiene en el primer disparo o fallo de los 20 tiempos anteriores
  if(q.has('captura')){roll=RULES.rng(77);Math.random=RULES.rng(5); // misma imagen siempre, para comparar versiones
-  const to=+q.get('captura');bot=bot||.95;G=RULES.createGame({onsets:ONSETS,seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil')});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<8;i++)RENDER.update(G,1/60,b);break;}}const show=()=>{RENDER.game(G,G.beat);if(q.has('fin')){if(!res)finish();res.age=2;RENDER.result(res);}};RENDER.onready=show;addEventListener('resize',show);show();}
+  const to=+q.get('captura');bot=bot||.95;G=RULES.createGame({onsets:ONSETS,seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil'),slot:RENDER.slot});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<(+q.get('mas')||8);i++)RENDER.update(G,1/60,b);break;}}if(q.has('tras')&&G.over){RENDER.events(G);for(let i=0;i<+q.get('tras')*60;i++)RENDER.update(G,1/60,G.beat);}const show=()=>{RENDER.game(G,G.beat);if(q.has('fin')){if(!res)finish();res.age=2;RENDER.result(res);}};RENDER.onready=show;addEventListener('resize',show);show();}
  else requestAnimationFrame(frame);
  window.room={AUDIO,RULES,get state(){return{mode,G,res,save};},key};
 })();

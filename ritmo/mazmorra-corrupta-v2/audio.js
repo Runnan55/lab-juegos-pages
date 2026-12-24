@@ -29,6 +29,11 @@ const AUDIO=(()=>{
   hit(e){burst(.05,.5,e.perfect?3200:2000);tone(e.plate?520:230,.07,.16,e.plate?390:90);if(e.plate)tone(1900,.09,.09,1500,'triangle');},
   shot(e){({fire(){burst(.4,.8,700,'lowpass');tone(160,.35,.22,50,'sawtooth');},ice(){[1400,1750,2100].forEach((f,i)=>tone(f,.16,.1,f*.8,'square',i*.04));burst(.2,.3,5000);},bolt(){tone(1800,.22,.18,90,'sawtooth');burst(.15,.6,3000);},wind(){burst(.4,.9,1500);tone(300,.3,.12,900,'triangle');}})[e.id]();},
   miss(){tone(140,.28,.3,45,'sawtooth');burst(.18,.5,400,'lowpass');},empty(){tone(110,.04,.07,90);},crash(){burst(.2,.7,900);},
+  // Tragón: giro, parada de cada rodillo (sube de tono), ataque, traba y moneda
+  spin(){for(let i=0;i<14;i++)burst(.02,.22,2600,'bandpass',i*.085);tone(90,.5,.12,220,'sawtooth');},
+  reel(e){const f=[196,247,330][e.i];tone(f,.13,.2,f);burst(.06,.6,900);if(e.i===2){if(e.sp.jam)return;if(e.sp.attack==='coin')[659,784,988,1319].forEach((q,i)=>tone(q,.12,.12,q,'square',.08+i*.06));else{tone(98,.55,.26,49,'sawtooth',.06);tone(104,.55,.18,52,'square',.06);}}},
+  jam(){tone(1200,.3,.2,120,'sawtooth');burst(.25,.9,2400);[523,784,1047].forEach((f,i)=>tone(f,.14,.13,f,'square',.05+i*.05));},
+  coin(){tone(988,.05,.09);tone(1319,.12,.09,1319,'square',.05);},
   won(){[262,330,392,523,659,784].forEach((f,i)=>tone(f,.3,.16,f,'square',i*.09));},lost(){[392,330,262,196].forEach((f,i)=>tone(f,.28,.15,f*.97,'square',i*.13));},ui(){tone(660,.06,.12,880);}
  };
  return{init,play,stop,beat,now,learn,mute,fx,state,suspend:()=>ac&&ac.suspend(),resume:()=>ac.resume(),get info(){return{lead0,duration:song&&song.duration,latency:ac&&(ac.outputLatency||ac.baseLatency)};},reset:()=>{est=null;},fade:()=>{if(ac)musicGain.gain.setTargetAtTime(0,ac.currentTime,.5);}};
