@@ -165,9 +165,9 @@ const RULES=(()=>{
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,hard=false,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null,coach=false}){
+ function createGame({alts,onsets,seed=1,floor=0,easy=false,slot=false,room=-1,hard=false,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null,perks=null,coach=false}){
   let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(perks?SLOT.relicHp:team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=(hard?HARD:ROOMS)[room]||null,chart=(coach?[]:buildChart(onsets,seed,floor,easy,spins,rm,known,guest)).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
-  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:coach?1e9:rm?rm.beats:BEATS,coach:coach?{i:0,tries:0,wave:false,ok:null,at:-9}:null,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
+  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:coach?1e9:rm?rm.beats:BEATS,coach:coach?{i:0,tries:0,wave:false,ok:null,at:-9}:null,hp:life,maxHp:HP,fasts:0,kills:0,kinds:{},alts:alts||{},lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,perks,streak:0,double:false,bowls:0,procs:{},shield:perks&&perks.spikes!=null?1+(perks.spikes>1):0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
  // Zona larga: se puede golpear hasta medio tiempo antes. Pega menos que hacerlo en la línea
@@ -185,7 +185,7 @@ const RULES=(()=>{
   if(fast&&c===1)proc(g,'fast',{l});if(o){if(offbeat(f)){c*=o;proc(g,'off',{l});}else c*=.8;}if(h&&g.hp<h){c*=2;proc(g,'last',{l});}
   g.charge[l]+=c;if(!g.over&&g.charge[l]>=need(g,l)){g.charge[l]=0;shoot(g,l);}}
  function flawless(g,l){const n=perk(g,'streak');if(n&&!g.double&&++g.streak>=n){g.streak=0;g.double=true;proc(g,'streak',{l});}}
- function kill(g,f,by){f.state='dead';g.kills++;if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});if(f.type==='bomb'&&!f.dud)blast(g,f);
+ function kill(g,f,by){f.state='dead';g.kills++;g.kinds[f.type]=(g.kinds[f.type]||0)+1;if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});if(f.type==='bomb'&&!f.dud)blast(g,f);
   const n=perk(g,'bowl');if(n&&by==='hit'&&++g.bowls>=n){const o=g.foes.filter(o=>o!==f&&target(g,o)&&Math.abs(o.l-f.l)===1).sort((a,b)=>a.b-b.b)[0];if(o){g.bowls=0;proc(g,'bowl',{l:f.l,from:f,f:o});zap(g,o,'bowl');hurtBoss(g,5);}}}
  // La bomba alcanza a los carriles vecinos hasta dos tiempos y medio más atrás. Puede encadenar otras bombas
  function blast(g,f){const q=g.foes.filter(o=>o!==f&&target(g,o)&&Math.abs(o.l-f.l)<=1&&Math.abs(o.b-f.b)<=2.5);emit(g,'blast',{f,l:f.l,n:q.length});q.forEach(o=>zap(g,o,'bomb'));hurtBoss(g,DMG.shotFoe*(1+q.length));}
@@ -203,23 +203,24 @@ const RULES=(()=>{
  function shove(g,f,beats){const to=f.b+beats,other=g.foes.find(o=>o!==f&&o.state==='live'&&o.l===f.l&&Math.abs(o.b-to)<.4);
   if(other){emit(g,'crash',{f,other});kill(g,f,'ice');zap(g,other,'ice');return;}
   f.from={b0:g.beat,p0:(f.b-g.beat)/APPROACH,l:f.l,b1:Math.min(to,g.beat+1)};f.b=to;emit(g,'shove',{f});}
- const need=(g,l)=>g.team?HEROES[g.team[l].id].need:WEAPONS[l].need;
+ const need=(g,l)=>g.team?HEROES[g.team[l].id].need+(g.alts.warrior&&g.team[l].id==='warrior'?4:0):WEAPONS[l].need;
  // Ataque de un héroe. echo: la copia del legendario, que pega la mitad al jefe
  function cast(g,l,{id,rar},echo=false,twin=false){
-  if(g.over)return;const v=HEROES[id].val[Math.min(1,rar)],all=g.foes.filter(f=>target(g,f)).sort((a,b)=>a.b-b.b||a.l-b.l),live=f=>f.state==='live',ev={l,id,rar,echo,twin,targets:[]};let hit=[],extra=0;
-  if(id==='archer')hit=all.filter(f=>f.l===l);
-  if(id==='bard'){hit=[0,1,2,3].map(k=>all.find(f=>f.l===k)).filter(Boolean);if(!echo)for(let k=0;k<4;k++)if(k!==l)g.charge[k]=Math.max(g.charge[k],Math.min(need(g,k)-1,g.charge[k]+v));}
-  if(id==='mage'){for(const c of all){const q=all.filter(f=>Math.abs(f.l-c.l)<=1&&Math.abs(f.b-c.b)<=v);if(q.length>hit.length){hit=q;ev.at={l:c.l,b:c.b};}}}
-  if(id==='necro')hit=all.slice().sort((a,b)=>b.plates-a.plates||a.b-b.b).slice(0,v);
-  if(id==='rogue')hit=all.slice(0,v);
+  if(g.over)return;const v=HEROES[id].val[Math.min(1,rar)],alt=!!g.alts[id],all=g.foes.filter(f=>target(g,f)).sort((a,b)=>a.b-b.b||a.l-b.l),live=f=>f.state==='live',ev={l,id,rar,echo,twin,alt,targets:[]};let hit=[],extra=0;
+  // alt: el otro ataque de la Herrería. Cambia la forma, no la fuerza
+  if(id==='archer'){hit=all.filter(f=>f.l===l);if(alt){const n=k=>all.filter(f=>f.l===k).length,k=[l-1,l+1].filter(k=>k>=0&&k<4).sort((a,b)=>n(b)-n(a))[0];ev.l2=k;hit=hit.slice(0,3).concat(all.filter(f=>f.l===k).slice(0,3));}}
+  if(id==='bard'){hit=[0,1,2,3].map(k=>all.find(f=>f.l===k)).filter(Boolean);if(!echo)for(let k=0;k<4;k++)if(alt?k===(l+1)%4:k!==l)g.charge[k]=Math.max(g.charge[k],Math.min(need(g,k)-1,g.charge[k]+(alt?v*3:v)));}
+  if(id==='mage'){for(const c of all){const q=all.filter(f=>alt?f.l===c.l&&Math.abs(f.b-c.b)<=v*2:Math.abs(f.l-c.l)<=1&&Math.abs(f.b-c.b)<=v);if(q.length>hit.length){hit=q;ev.at={l:c.l,b:c.b};}}}
+  if(id==='necro')hit=all.slice().sort((a,b)=>b.plates-a.plates||a.b-b.b).slice(0,v+alt);
+  if(id==='rogue')hit=alt?all.slice(-v-1).reverse():all.slice(0,v);
   if(id==='bomber')hit=[];
-  if(id==='warrior'){hit=all.filter(f=>f.b-g.beat<APPROACH*.45);if(!echo)g.shield=Math.min(MAXSHIELD,g.shield+v);}
-  if(id==='paladin')hit=all.filter(f=>f.plates>0);
+  if(id==='warrior'){hit=all.filter(f=>f.b-g.beat<APPROACH*(alt?.2:.45));if(!echo)g.shield=Math.min(MAXSHIELD,g.shield+v+alt);}
+  if(id==='paladin'){hit=all.filter(f=>f.plates>0);if(alt&&!echo)g.shield=Math.min(MAXSHIELD,g.shield+1+Math.min(1,rar));}
   ev.targets=hit.slice();emit(g,'shot',ev);
   if(id==='rogue')hit.forEach((f,i)=>emit(g,'arc',{from:l,prev:hit[i-1],f}));
-  if(id==='paladin'&&!echo||id==='necro')g.hp=Math.min(g.maxHp,g.hp+(id==='necro'?1.5*hit.length:v));
-  for(const f of hit){if(id==='necro'){if(live(f))kill(g,f,id);}else{zap(g,f,id);if(id==='archer'&&rar&&live(f))zap(g,f,id);}}
-  if(id==='bomber'){ev.b=g.beat+1;g.pending.push({b:g.beat+1,run(){const q=g.foes.filter(f=>target(g,f)&&f.b-g.beat>v);emit(g,'boom',{l,echo,from:v});q.forEach(f=>zap(g,f,id));hurtBoss(g,DMG.shotFoe*q.length);}});extra=1;}
+  if(!alt&&(id==='paladin'&&!echo||id==='necro'))g.hp=Math.min(g.maxHp,g.hp+(id==='necro'?1.5*hit.length:v));
+  for(const f of hit){if(id==='necro'){if(live(f))kill(g,f,id);}else{zap(g,f,id);if((id==='archer'&&rar||id==='mage'&&alt)&&live(f))zap(g,f,id);}}
+  if(id==='bomber'){ev.b=g.beat+1;g.pending.push({b:g.beat+1,run(){const q=g.foes.filter(f=>target(g,f)&&(alt?f.b-g.beat<(rar?3.2:2.4):f.b-g.beat>v));emit(g,'boom',{l,echo,from:v,near:alt});q.forEach(f=>zap(g,f,id));hurtBoss(g,DMG.shotFoe*q.length);}});extra=1;}
   if(!echo)g.hp=Math.min(g.maxHp,g.hp+2);hurtBoss(g,(DMG.shot+5*Math.min(1,rar))/(echo?2:1)+DMG.shotFoe*(hit.length+extra));
   if(rar>1&&!echo&&!twin)g.pending.push({b:g.beat+1,run:()=>cast(g,l,{id,rar},true)});
  }
