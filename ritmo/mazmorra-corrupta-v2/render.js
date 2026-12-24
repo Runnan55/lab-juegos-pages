@@ -1,5 +1,4 @@
 // Dibujo de la sala: arte a 320x180 y solo la letra al doble de fina. Coordenadas siempre en 320x180
-const RENDER=(()=>{
  const TAU=Math.PI*2,BW=320,BH=180,INK='#f0e8d0',DARK='#241a26',FOE='#b5383c',GOLD='#e8ac48',KEYS='DFJK';
  const EL=['#cc7434','#4470b4','#e8ac48','#548c58'],LIT=['#f8c070','#9cd8f0','#fce49c','#a8d078'],LOW=['#8c4438','#344880','#a8683c','#345c54'];
  const HERO=['archer','mage','rogue','warrior'],FLOOR=['Ruinas','Forja','Raíces'];
