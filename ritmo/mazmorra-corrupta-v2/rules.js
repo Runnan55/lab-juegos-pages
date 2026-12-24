@@ -9,6 +9,13 @@ const RULES=(()=>{
   split:{plates:1,trick:'split'}, // Divisor: vuelve partido en dos
   wall:{plates:2,trick:'none'}    // Muralla: aguanta tres golpes
  };
+ // Invitados: cada partida trae dos de estos, uno nuevo por sala; los dos vuelven con el Tragón.
+ // Gusano (worm): se mantiene la tecla de la cabeza a la cola. Trío: tres golpes seguidos en el mismo carril.
+ // Bomba: a tiempo revienta y daña a los vecinos; si se escapa quita el doble
+ const GUESTS=['worm','trio','bomb'];
+ function guests(seed){const r=rng(seed*7+3),a=GUESTS.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a.slice(0,2);}
+ // from: compás en que entra; intro: dos compases a solas para conocerlo
+ const guestsFor=(stage,g)=>stage===0?[{type:g[0],from:11,intro:true}]:stage===1?[{type:g[0],from:1.5},{type:g[1],from:5,intro:true}]:[{type:g[0],from:2},{type:g[1],from:4}];
  const WEAPONS=[
   {id:'fire',need:9},  // 1 de daño a su carril y quema a quien sobreviva
   {id:'ice',need:9},   // 1 de daño a su carril y retrasa dos tiempos a quien sobreviva
@@ -59,10 +66,10 @@ const RULES=(()=>{
  ],HEAL=25; // vida que se recupera al cruzar la puerta
 
  // Reparte enemigos sobre los golpes reales de la batería. Reserva los huecos donde vuelve cada rebote
- function buildChart(onsets,seed,floor,easy,spins,hall,known){
+ function buildChart(onsets,seed,floor,easy,spins,hall,known,guest=[]){
   const END=hall?hall.beats:BEATS,r=rng(seed+1),busy=new Map(),out=[],strong=new Map(onsets.map(o=>[o[0],o]));
   const at=s=>busy.get(s)||busy.set(s,new Set()).get(s),free=(s,l)=>s<END*2-1&&!at(s).has(l)&&!at(s-1).has(l)&&!at(s+1).has(l);
-  const maxAt=2;let last=-1,bounceUntil=[];
+  const maxAt=2;let last=-1,bounceUntil=[],wormEnd=-9,lastGuest=-9;
   // Hueco reservado para la bola de la palanca, justo cuando para el último rodillo
   if(spins)for(const sp of spins)if(sp.lane>=0){const q=(sp.start-6)*2;at(q).add(sp.lane);out.push({b:q/2,l:sp.lane,type:'lever',plates:0,to:sp.lane,spin:-1});}
   for(const[s,w,k]of onsets){
@@ -79,6 +86,19 @@ const RULES=(()=>{
    const place=(allowBounce)=>{
     const l=lanes.find(q=>free(s,q)&&(q!==last||r()<.2))??lanes.find(q=>free(s,q));if(l==null)return false;
     let type='horn',plates=0,to=l;
+    // Invitados: en su presentación salen solos y seguidos; después, salpicados
+    // Nadie se queda sin salir: al que falta se le da prioridad
+    const seen=t=>out.reduce((a,n)=>a+(n.type===t&&!n.part),0),intro=guest.find(q=>q.intro&&bar>=q.from&&(bar<q.from+2||seen(q.type)<2)),due=guest.find(q=>bar>=q.from+3&&!seen(q.type)),pool=intro?[intro]:due?[due]:guest.filter(q=>bar>=q.from);
+    if(pool.length&&allowBounce&&!extra&&atk!=='coin'&&s-lastGuest>(intro?3:7)&&r()<(intro||due?.85:easy?.16:.24)){
+     const g=pool[Math.floor(r()*pool.length)].type,room=(n)=>{for(let i=1;i<=n;i++)if(at(s+i).size>=maxAt||!free(s+i,l))return false;return true;};
+     let ok=false;
+     if(g==='bomb'){at(s).add(l);out.push({b:s/2,l,type:g,plates:0,to:l,spin:spin?spin.i:-1});ok=true;}
+     if(g==='worm'){const n=r()<.6||easy?4:6;if(s>=wormEnd&&room(n)){for(let i=0;i<=n;i++)at(s+i).add(l);out.push({b:s/2,l,type:g,plates:0,to:l,len:n/2,spin:spin?spin.i:-1});wormEnd=s+n+2;ok=true;}}
+     // Mientras cae el trío no hay nada más que pulsar
+     if(g==='trio'){const gap=easy?.5:.25,n=gap*4;if(at(s).size===0&&room(n)&&[...Array(n)].every((_,i)=>at(s+i+1).size===0)){for(let i=0;i<=n;i++)at(s+i).add(l).add(-1);for(let i=0;i<3;i++)out.push({b:s/2+i*gap,l,type:g,plates:0,to:l,part:i,gap,group:s,spin:spin?spin.i:-1});ok=true;}}
+     if(ok){lastGuest=s;last=l;return true;}
+    }
+    if(intro)allowBounce=false;
     bounceUntil=bounceUntil.filter(b=>b>s);const cap=hall?(easy?1:hall.cap[p<.4?0:1]):(bar<6?1:bar<17?2:easy?2:3)+(atk==='gem'?1:0);
     if(atk==='coin')type='coin';
     else if(allowBounce&&!extra&&bar>=1.5&&bounceUntil.length<cap&&r()<(easy?.3:hall?hall.bounce:.46)*(atk==='gem'?1.8:atk==='eye'?1.3:1)){
@@ -103,9 +123,9 @@ const RULES=(()=>{
   return spins?out.sort((a,b)=>a.b-b.b):out;
  }
 
- function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null}){
-  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
-  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,shield:0,blocks:0,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
+ function createGame({onsets,seed=1,floor=0,easy=false,slot=false,room=-1,known=false,guests:guest=[],hp:life=HP,combo=0,best=combo,charge=[0,0,0,0],team=null}){
+  let id=0;const spins=slot?slotSpins(seed):null,hp=(slot?(team?SLOT.teamHp:SLOT.hp):BOSS_HP)*(easy?.4:1),rm=ROOMS[room]||null,chart=buildChart(onsets,seed,floor,easy,spins,rm,known,guest).map(n=>({...n,id:id++,max:n.plates,state:'live',from:null}));
+  return{beat:-4,chart,foes:chart.slice(),nextId:id,seed,floor,easy,room:rm,beats:rm?rm.beats:BEATS,hp:life,maxHp:HP,fasts:0,kills:0,lastEmpty:[-9,-9,-9,-9],boss:hp,maxBoss:hp,spins,jams:0,coins:0,combo,best,team,shield:0,blocks:0,held:[null,null,null,null],spared:-1,charge:charge.slice(),fires:[0,0,0,0],hits:0,perfects:0,misses:0,empties:0,dealt:0,hitDealt:0,muted:false,over:null,events:[],pending:[],errors:[]};
  }
  const win=g=>(g.easy?.17:.135)*BPM/60,fine=g=>(g.easy?.08:.055)*BPM/60;
  // Zona larga: se puede golpear hasta medio tiempo antes. Pega menos que hacerlo en la línea
@@ -115,7 +135,9 @@ const RULES=(()=>{
  const visible=(g,f)=>f.state==='live'&&f.b-g.beat<APPROACH&&f.b-g.beat>-win(g);
  function hurtBoss(g,d){if(g.over||g.room)return;g.boss=Math.max(0,g.boss-d);g.dealt+=d;if(g.boss<=0)end(g,'won');}
  function end(g,why){if(g.over)return;g.over=why;emit(g,'end',{why});}
- function kill(g,f,by){f.state='dead';g.kills++;if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});}
+ function kill(g,f,by){f.state='dead';g.kills++;if(f.type==='coin'){g.coins++;g.hp=Math.min(g.maxHp,g.hp+SLOT.coinHeal);}emit(g,'kill',{f,by,l:f.l});if(f.type==='bomb'&&!f.dud)blast(g,f);}
+ // La bomba alcanza a los carriles vecinos hasta dos tiempos y medio más atrás. Puede encadenar otras bombas
+ function blast(g,f){const q=g.foes.filter(o=>o!==f&&target(g,o)&&Math.abs(o.l-f.l)<=1&&Math.abs(o.b-f.b)<=2.5);emit(g,'blast',{f,l:f.l,n:q.length});q.forEach(o=>zap(g,o,'bomb'));hurtBoss(g,DMG.shotFoe*(1+q.length));}
 
  // Trabar la palanca: el último rodillo falla y la frase que viene pierde fuerza
  function jam(g,b){const sp=g.spins.find(q=>q.start-6===b);if(!sp||sp.jam)return;sp.jam=true;g.jams++;let n=0;
@@ -175,13 +197,25 @@ const RULES=(()=>{
    if(f.type==='split'){const t={...f,id:g.nextId++,plates:0,max:0,l:f.to,b:f.b+1,from:{...from},small:true};g.foes.push(t);f.small=true;}
    else if(f.type==='jump')f.l=f.to;
    f.plates--;f.b+=1;f.from=from;emit(g,'bounce',{f});
-  }else {f.hitP=p;kill(g,f,'hit');}
+  }else if(f.type==='worm'){f.state='held';f.end=f.b+f.len;g.held[l]=f;}
+  else {f.hitP=p;f.dud=fast;kill(g,f,'hit');}
   if(f.type==='lever'&&perfect)jam(g,f.b);
   hurtBoss(g,d);
   g.charge[l]+=fast?.5:1; // golpear en la línea carga el doble
   if(!g.over&&g.charge[l]>=need(g,l)){g.charge[l]=0;shoot(g,l);}
   return perfect?'perfect':fast?'fast':'good';
  }
+ // Soltar la tecla: solo importa con un gusano agarrado. Medio tiempo antes de la cola aún vale; antes, se escapa
+ function release(g,l,beat=g.beat){const f=g.held[l];if(!f||g.over)return null;const err=beat-f.end;if(err<-early(g)){g.held[l]=null;f.state='missed';fail(g,f,.5);return'drop';}return tail(g,f,err);}
+ function tail(g,f,err,auto=false){const l=f.l,perfect=!auto&&Math.abs(err)<fine(g),fast=err<=-win(g);g.held[l]=null;f.hitP=0;
+  g.combo++;g.best=Math.max(g.best,g.combo);g.hits++;if(perfect)g.perfects++;if(fast)g.fasts++;
+  const d=2*(perfect?DMG.perfect:fast?DMG.fast:DMG.good)*mult(g);g.hitDealt+=d;emit(g,'tail',{f,l,perfect,fast,d});kill(g,f,'hit');hurtBoss(g,d);
+  g.charge[l]+=fast?.5:1;if(!g.over&&g.charge[l]>=need(g,l)){g.charge[l]=0;shoot(g,l);}return perfect?'perfect':fast?'fast':'good';}
+ // Un enemigo se escapa. El escudo de la guerrera perdona: ni vida ni combo (el trío entero cuenta como uno)
+ function fail(g,f,k=1){
+  if(f.group!=null&&g.spared===f.group)return;
+  if(g.shield>0){g.shield--;g.blocks++;if(f.group!=null)g.spared=f.group;emit(g,'block',{f,l:f.l});return;}
+  g.misses++;g.combo=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1)*k*(f.type==='bomb'?2:f.type==='trio'?.4:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0)end(g,'dead');}
  function step(g,beat){
   if(g.over)return;g.beat=beat;
   g.pending=g.pending.filter(p=>{if(p.b>beat)return true;if(p.run){p.run();return false;}if(p.f.state==='live'){emit(g,'burn',{f:p.f});zap(g,p.f,'fire');}return false;});
@@ -190,17 +224,16 @@ const RULES=(()=>{
    if(sp.stage===4&&beat>=sp.start-.5){sp.stage=5;emit(g,'attack',{sp});}}
   // Perder una moneda o la bola no castiga: solo se escapa el premio
   for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)&&(f.type==='coin'||f.type==='lever'))f.state='gone';
-  for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)){f.state='missed';
-   // El escudo de la guerrera perdona el fallo: ni vida ni combo
-   if(g.shield>0){g.shield--;g.blocks++;emit(g,'block',{f,l:f.l});continue;}
-   g.misses++;g.combo=0;g.muted=true;g.hp=Math.max(0,g.hp-(g.room?g.room.hurt:HURT)*(g.easy?.5:1));emit(g,'miss',{f,l:f.l});if(g.hp<=0){end(g,'dead');return;}}
-  if(g.foes.length>60)g.foes=g.foes.filter(f=>f.state==='live');
+  for(const f of g.foes)if(f.state==='live'&&beat-f.b>win(g)){f.state='missed';fail(g,f);if(g.over)return;}
+  // Quien aguanta de más no pierde nada: el gusano se completa solo
+  for(const f of g.held)if(f&&beat-f.end>win(g)){tail(g,f,0,true);if(g.over)return;}
+  if(g.foes.length>60)g.foes=g.foes.filter(f=>f.state==='live'||f.state==='held');
   if(beat>=g.beats+(g.room?0:1))end(g,g.room?'won':'time');
  }
  // Cuántos golpes normales de este jugador faltaban para ganar
  const missing=g=>Math.max(1,Math.ceil(g.boss/Math.max(2,g.hits?g.hitDealt/g.hits:2)));
  // Tirada en curso y ataque activo en un momento dado
  const attackAt=(g,beat)=>g.spins&&g.spins.find(q=>beat>=q.start-5&&beat<q.start+PHRASE-5)||null,spinning=(g,beat)=>g.spins&&g.spins.find(q=>beat>=spinAt(q)&&beat<q.start-5)||null;
- return{HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
+ return{GUESTS,guests,guestsFor,release,HEROES,TEAM,loot,need,ROOMS,HEAL,early,win,SLOT,PHRASE,slotSpins,spinAt,stopAt,attackAt,spinning,BPM,BEATS,APPROACH,FOES,WEAPONS,FLOORS,BOSS_HP,buildChart,createGame,press,step,visible,mult,missing,rng};
 })();
 if(typeof module!=='undefined')module.exports=RULES;

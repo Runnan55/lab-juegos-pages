@@ -5,11 +5,12 @@
  try{Object.assign(save,JSON.parse(localStorage.getItem('mazmorra-corrupta')||'{}'));}catch(e){}
  const store=()=>{if(q.has('captura'))return;try{localStorage.setItem('mazmorra-corrupta',JSON.stringify(save));}catch(e){}};
  const FEATURE=['horn','jump','split'];
- let mode='menu',G=null,seed=1+save.runs.length,res=null,over=0,loading=false,bot=q.has('bot')?+q.get('bot')||.95:0,plan=new Map(),roll=Math.random;
+ const dice=()=>+q.get('semilla')||1+Math.floor(Math.random()*1e5);let mode='menu',G=null,seed=dice(),res=null,over=0,loading=false,bot=q.has('bot')?+q.get('bot')||.95:0,plan=new Map(),roll=Math.random;
   // Partida entera: sala 1, sala 2 y El Tragón. La vida, el combo y las cargas pasan de una a otra
  const RUN=!!RENDER.rooms,BOSS=2;let stage=0,run=null;
  const TEAM=()=>{const t=RULES.TEAM.slice();for(const c of(q.get('equipo')||'').split(',')){const[id,rar]=c.split(':'),h=RULES.HEROES[id];if(h)t[h.l]={id,rar:+rar||0};}return t;};let bag=null;
- const make=(st,o)=>{if(RENDER.heroes)o.team=run.team;const room=RUN&&st<BOSS?st:-1;return RULES.createGame({...o,onsets:room<0?ONSETS:ONSETS_ROOMS[room],slot:room<0&&RENDER.slot,room,known:RUN&&room<0});};
+ const cast=()=>{const v=(q.get('invitado')||'').split(',').filter(k=>RULES.GUESTS.includes(k)),g=RULES.guests(seed);return v.length?[v[0],v[1]||v[0]]:g;};
+ const make=(st,o)=>{if(RENDER.guests)o.guests=RULES.guestsFor(st,cast());if(RENDER.heroes)o.team=run.team;const room=RUN&&st<BOSS?st:-1;return RULES.createGame({...o,onsets:room<0?ONSETS:ONSETS_ROOMS[room],slot:room<0&&RENDER.slot,room,known:RUN&&room<0});};
  RENDER.init($);RENDER.reset(save.calm);
  function start(floor,sd,st=0,carry={}){
   if(loading)return;loading=true;
@@ -21,7 +22,7 @@
  function next(){tally();save.runs.push({stage,why:'won',hp:Math.round(G.hp),easy:G.easy,misses:G.misses,fasts:G.fasts,empties:G.empties});store();
   const carry={hp:Math.min(G.maxHp,G.hp+RULES.HEAL),combo:G.combo,best:G.best,charge:G.charge};
   if(!RENDER.heroes)return start(0,seed,stage+1,carry);
-  bag={cards:RULES.loot(seed,stage,run.team),team:run.team,stage,carry,age:0,pick:-1,out:0};mode='loot';AUDIO.loop();}
+  bag={cards:RULES.loot(seed,stage,run.team),team:run.team,stage,carry,guest:stage?null:cast()[1],age:0,pick:-1,out:0};mode='loot';AUDIO.loop();}
  // Botín: D, F y J eligen carta; K lo deja pasar
  function choose(l){if(bag.pick>=0||bag.age<.6)return;bag.pick=l;const c=bag.cards[l];bag.was=bag.team;if(c){run.team=run.team.slice();run.team[c.l]={id:c.id,rar:c.rar};if(c.swap)bag.carry.charge[c.l]=0;bag.team=run.team;}AUDIO.fx.pick(c||{rar:0});save.runs.push({stage,why:'loot',took:c?c.id+c.rar:'nada',from:bag.cards.map(q=>q.id+q.rar).join(' ')});store();}
  function finish(){
@@ -40,22 +41,24 @@
   save.bestRun=Math.max(old,pct);save.judge=Math.round(AUDIO.state.judge);store();AUDIO.stop();mode='result';
  }
  function key(l,down){
-  if(!down)return;
+  if(!down){if(mode==='play'&&!bot&&!G.over)RULES.release(G,l,AUDIO.now());return;}
   if(mode==='play'){RENDER.press(l);if(!G.over&&!bot){const b=AUDIO.now();RULES.press(G,l,b);}return;}
   if(mode==='pause'){if(l===2)resume();if(l===0){AUDIO.resume();AUDIO.stop();mode='menu';}return;}
   if(mode==='loot')return choose(l);
-  if(mode==='menu'){if(l===2)start(save.floor,seed,RUN?+q.get('sala')-1>0?Math.min(BOSS,q.get('sala')-1):0:0);if(l===1)save.easy=!save.easy;if(l===0){save.calm=!save.calm;RENDER.reset(save.calm);}if(l===3)save.volume=save.volume>=.99?0:Math.min(1,Math.round((save.volume+.2)*10)/10);store();return;}
+  if(mode==='menu'){if(l===2)start(save.floor,seed=dice(),RUN?+q.get('sala')-1>0?Math.min(BOSS,q.get('sala')-1):0:0);if(l===1)save.easy=!save.easy;if(l===0){save.calm=!save.calm;RENDER.reset(save.calm);}if(l===3)save.volume=save.volume>=.99?0:Math.min(1,Math.round((save.volume+.2)*10)/10);store();return;}
   // Medio segundo de margen para no saltarse el resultado por inercia
-  if(mode==='result'&&res.age>.5){if(l===2)start(res.floor,res.why==='won'?seed+1:seed);if(l===3&&!RUN)start(res.next,seed+1);if(l===0){RENDER.reset(save.calm);mode='menu';}if(l===1&&res.offerEasy){save.easy=true;store();start(res.floor,seed);}}
+  if(mode==='result'&&res.age>.5){if(l===2)start(res.floor,RUN?dice():res.why==='won'?seed+1:seed);if(l===3&&!RUN)start(res.next,seed+1);if(l===0){RENDER.reset(save.calm);mode='menu';}if(l===1&&res.offerEasy){save.easy=true;store();start(res.floor,seed);}}
  }
  const pause=()=>{if(mode==='play'&&!G.over){mode='pause';AUDIO.suspend();}},resume=()=>AUDIO.resume().then(()=>{AUDIO.reset();mode='play';});
  addEventListener('keydown',e=>{if(e.code==='Escape'){mode==='pause'?resume():pause();return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;let l=KEYS.indexOf(e.code);if(l<0)l=['ArrowLeft','ArrowDown','ArrowUp','ArrowRight'].indexOf(e.code);if(l<0&&(e.code==='Enter'||e.code==='Space')&&mode!=='play')l=2;if(l>=0){e.preventDefault();key(l,true);}});
- $.addEventListener('pointerdown',e=>{e.preventDefault();key(RENDER.lane(e.clientX,e.clientY),true);});
+ addEventListener('keyup',e=>{let l=KEYS.indexOf(e.code);if(l<0)l=['ArrowLeft','ArrowDown','ArrowUp','ArrowRight'].indexOf(e.code);if(l>=0)key(l,false);});
+ const touch=new Map();$.addEventListener('pointerdown',e=>{e.preventDefault();const l=RENDER.lane(e.clientX,e.clientY);touch.set(e.pointerId,l);key(l,true);});
+ for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(touch.has(e.pointerId)){key(touch.get(e.pointerId),false);touch.delete(e.pointerId);}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
  // Eventos de las reglas -> sonido
  function sounds(){for(const e of G.events){if(AUDIO.fx[{end:e.why==='won'?'won':'lost'}[e.t]||e.t])AUDIO.fx[{end:e.why==='won'?'won':'lost'}[e.t]||e.t](e);if(e.t==='kill'&&e.f.type==='coin')AUDIO.fx.coin();if(e.t==='miss')AUDIO.mute(true);if(e.t==='hit'){AUDIO.mute(false);if(!bot&&!e.fast)AUDIO.learn(e.err*60000/RULES.BPM);}if(e.t==='end')AUDIO.fade();}}
  // Jugador automático para probar: ?bot=0.95
- function autoplay(b){for(const f of G.foes){if(G.over)break;if(f.state!=='live'||f.b-b>.4)continue;const k=f.id+'@'+f.b;if(!plan.has(k))plan.set(k,roll()<bot?f.b+(roll()-.5)*.1:1e9);if(b>=plan.get(k)){plan.set(k,1e9);RENDER.press(f.l);RULES.press(G,f.l,b);}}}
+ function autoplay(b){for(const f of G.held)if(f){const k=f.id+'t';if(!plan.has(k))plan.set(k,roll()<bot?f.end+(roll()-.5)*.1:f.end-.8);if(b>=plan.get(k))RULES.release(G,f.l,b);if(G.over)return;}for(const f of G.foes){if(G.over)break;if(f.state!=='live'||f.b-b>.4)continue;const k=f.id+'@'+f.b;if(!plan.has(k))plan.set(k,roll()<bot?f.b+(roll()-.5)*.1:1e9);if(b>=plan.get(k)){plan.set(k,1e9);RENDER.press(f.l);RULES.press(G,f.l,b);}}}
  let last=performance.now();
  function frame(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
   if(mode==='play'){let b;if(!G.over){b=AUDIO.beat(dt);RULES.step(G,b);if(bot)autoplay(b);}else{over+=dt;b=G.beat+over*RULES.BPM/60*.35;}sounds();RENDER.events(G);RENDER.update(G,dt,b);RENDER.game(G,b);if(G.over==='won'&&G.room){if(over>RENDER.rooms)next();}else if(G.over&&over>(G.over==='won'?RENDER.outro||1.9:RENDER.slot?1.7:1.1))finish();}
@@ -70,7 +73,7 @@
  // Con &tras=1.5 enseña lo que pasa ese tiempo después del final.
  // Con &arma=fire|ice|bolt|wind|miss se detiene en el primer disparo o fallo de los 20 tiempos anteriores
  if(q.has('captura')){roll=RULES.rng(77);Math.random=RULES.rng(5); // misma imagen siempre, para comparar versiones
-  run={hits:0,perfects:0,best:0,team:RENDER.heroes&&TEAM()};const to=+q.get('captura');bot=bot||.95;stage=q.has('sala')?Math.min(BOSS,q.get('sala')-1):BOSS;G=make(stage,{seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil'),hp:+q.get('vida')||100});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.echo&&q.get('arma')==='copia'||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<(+q.get('mas')||8);i++)RENDER.update(G,1/60,b);break;}}if(q.has('tras')&&G.over){RENDER.events(G);for(let i=0;i<+q.get('tras')*60;i++)RENDER.update(G,1/60,G.beat);}const show=()=>{if(q.has('botin')){const p=+q.get('elige')||0;RENDER.reset();for(let i=0;i<60;i++)RENDER.update(null,1/60,0);return RENDER.loot({cards:RULES.loot(+q.get('semilla')||1,stage,run.team),team:run.team,stage,age:2,pick:p-1,out:p?.35:0});}RENDER.game(G,G.beat);if(q.has('fin')){if(!res)finish();res.age=2;RENDER.result(res);}};RENDER.onready=show;addEventListener('resize',show);show();}
+  run={hits:0,perfects:0,best:0,team:RENDER.heroes&&TEAM()};const to=+q.get('captura');bot=bot||.95;stage=q.has('sala')?Math.min(BOSS,q.get('sala')-1):BOSS;G=make(stage,{seed:+q.get('semilla')||1,floor:+q.get('piso')||0,easy:q.has('facil'),hp:+q.get('vida')||100});for(let b=-4;b<to&&!G.over;b+=.0275){RULES.step(G,b);autoplay(b);const stop=q.get('arma')&&b>to-20&&G.events.some(e=>e.t==='shot'&&e.id===q.get('arma')||e.echo&&q.get('arma')==='copia'||e.t===q.get('arma'));RENDER.events(G);RENDER.update(G,1/60,b);if(stop){for(let i=0;i<(+q.get('mas')||8);i++)RENDER.update(G,1/60,b);break;}}if(q.has('tras')&&G.over){RENDER.events(G);for(let i=0;i<+q.get('tras')*60;i++)RENDER.update(G,1/60,G.beat);}const show=()=>{if(q.has('botin')){const p=+q.get('elige')||0;RENDER.reset();for(let i=0;i<60;i++)RENDER.update(null,1/60,0);return RENDER.loot({cards:RULES.loot(+q.get('semilla')||1,stage,run.team),team:run.team,stage,guest:stage?null:cast()[1],age:2,pick:p-1,out:p?.35:0});}RENDER.game(G,G.beat);if(q.has('fin')){if(!res)finish();res.age=2;RENDER.result(res);}};RENDER.onready=show;addEventListener('resize',show);show();}
  else requestAnimationFrame(frame);
  window.room={AUDIO,RULES,get state(){return{mode,G,res,save,stage,run};},key};
 })();
