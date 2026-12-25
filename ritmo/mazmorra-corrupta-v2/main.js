@@ -1,9 +1,11 @@
 // Pantallas, teclado y bucle. Todo se maneja con D F J K; Esc pausa
 (()=>{
  const $=document.getElementById('cv'),q=new URLSearchParams(location.search),KEYS=['KeyD','KeyF','KeyJ','KeyK'];
+ // ?nuevo: juega como alguien que entra por primera vez, en esta pestaña y sin tocar la partida guardada
+ const BOX=q.has('nuevo')?sessionStorage:localStorage;
  let save={easy:false,calm:matchMedia('(prefers-reduced-motion: reduce)').matches,judge:0,volume:.8,floor:0,seen:[0],best:0,runs:[]};
- try{Object.assign(save,JSON.parse(localStorage.getItem('mazmorra-corrupta')||'{}'));}catch(e){}
- const store=()=>{if(q.has('captura'))return;try{localStorage.setItem('mazmorra-corrupta',JSON.stringify(save));}catch(e){}};
+ try{Object.assign(save,JSON.parse(BOX.getItem('mazmorra-corrupta')||'{}'));}catch(e){}
+ const store=()=>{if(q.has('captura'))return;try{BOX.setItem('mazmorra-corrupta',JSON.stringify(save));}catch(e){}};
  const FEATURE=['horn','jump','split'];
  const dice=()=>+q.get('semilla')||1+Math.floor(Math.random()*1e5);let mode='menu',G=null,seed=dice(),res=null,over=0,loading=false,bot=q.has('bot')?+q.get('bot')||.95:0,plan=new Map(),roll=Math.random;
   // Partida entera: tres paradas elegidas en el mapa y El Tragón. La vida, el combo y las cargas pasan de una a otra
@@ -71,7 +73,7 @@
   tally();const boss=stage===BOSS,left=boss?G.boss/G.maxBoss:Math.max(0,1-Math.max(0,G.beat)/G.beats),pct=Math.floor(boss?60+40*(1-left):stage*20+20*(1-left)),sorted=G.errors.slice().sort((a,b)=>a-b),med=sorted.length>25?Math.round(sorted[sorted.length>>1]*1000):0,old=save.bestRun||0;
   save.runs.push({stage,why:G.over,pct,easy:G.easy,s:Math.round((G.beat+4)*60/RULES.BPM),hits:G.hits,misses:G.misses,fasts:G.fasts,empties:G.empties,best:G.best,med});save.runs=save.runs.slice(-90);
   res={run:true,stage,stops:run.path.map((i,k)=>{const n=run.map[k][k?i:0];return(n.real||n).kind;}),why:G.over,floor:0,left,secs:Math.ceil((G.beats-G.beat)*60/RULES.BPM),missing:RULES.missing(G),best:run.best,perfect:run.hits?Math.round(run.perfects/run.hits*100):0,pct,record:pct>old,bestPct:Math.max(pct,old),age:0,offerEasy:G.over==='dead'&&!G.easy};
-  if(!direct()){res.haul=VILLAGE.haul(town,{kinds:run.kinds,rooms:run.rooms,hard:run.hard,won:G.over==='won',best:run.best,start:run.start,meal:run.meal});res.call=town.visits<3||VILLAGE.SPOTS.some(b=>VILLAGE.ready(town,b));}
+  if(!direct()){res.haul=VILLAGE.haul(town,{kinds:run.kinds,rooms:run.rooms,hard:run.hard,won:G.over==='won',best:run.best,start:run.start,meal:run.meal});res.call=town.visits<3||!!VILLAGE.pending(town)||VILLAGE.SPOTS.some(b=>VILLAGE.ready(town,b));}
   save.bestRun=Math.max(old,pct);save.judge=Math.round(AUDIO.state.judge);store();AUDIO.stop();mode='result';
  }
  // ---------- Aldea (town.js la dibuja y la maneja) ----------
@@ -123,7 +125,7 @@
   // Portada: &portada=1, &ajustes=1, &entra=.4 (paseo hacia la puerta), &raton=60,96
   if(q.has('portada')){RENDER.reset();return TITLE.pose({hooks:COVER,easy:false,calm:false,volume:.8,record:64,sub:q.has('ajustes')},q.get('raton'),+q.get('entra')||0,+q.get('seg')||2);}
   // Aldea: &aldea=0|1|2 nivel, &dentro=tavern|board|pot|tale, &item=3, &oro=200, &sel=forge, &seg=2 (segundos), &raton=160,90, &pulsa=1 (mantiene pulsado), &precio=.5
-  if(q.has('aldea')){const n=+q.get('aldea');town=VILLAGE.fresh();for(const b in town.lv)town.lv[b]=n;town.gold=+(q.get('oro')||200);town.parts={horn:6,leg:4,goo:3,plate:2,spark:n};town.visits=+q.get('visita')||3;town.mkt={horn:.8,goo:1.3,spark:1.1};town.clients=VILLAGE.clients(town);town.offers=VILLAGE.offers(town);town.bond={mage:9,rogue:3};town.told={mage:1};
+  if(q.has('aldea')){const n=+q.get('aldea');town=VILLAGE.fresh();town.open=q.has('abre')?VILLAGE.STEPS.slice(0,VILLAGE.STEPS.indexOf(q.get('abre'))):VILLAGE.STEPS.slice();for(const b in town.lv)town.lv[b]=n;town.gold=+(q.get('oro')||200);town.parts={horn:6,leg:4,goo:3,plate:2,spark:n};town.visits=+q.get('visita')||3;town.mkt={horn:.8,goo:1.3,spark:1.1};town.clients=VILLAGE.clients(town);town.offers=VILLAGE.offers(town);town.bond={mage:9,rogue:3};town.told={mage:1};
    if(n)for(const id of['bard','necro'])town.own['tavern:'+id]=1;if(n>1){for(const id of['bomber','paladin'])town.own['tavern:'+id]=1;for(const id of['archer','mage'])town.own['forge:'+id]=1;town.alts.mage=true;town.skin.warrior=true;town.relic='streak';VILLAGE.accept(town,0);}RENDER.wear(town.skin);RENDER.reset();
    TOWN.open(town,{...CREW,store(){},log(){}});return TOWN.pose({sel:q.get('sel'),inside:q.get('dentro'),item:q.get('item'),secs:+(q.get('seg')||1.5),mouse:q.get('raton'),hold:q.has('pulsa'),price:+q.get('precio')||0});}
   if(q.has('mapa')||q.has('botin')){RENDER.reset();for(let i=0;i<60;i++)RENDER.update(null,1/60,0);seed=+q.get('semilla')||1;run=fresh(q.has('mapa')?+q.get('mapa'):stage+1);if(q.has('mapa'))stage=+q.get('mapa')-1;run.met=Math.max(0,Math.min(2,stage));if(q.has('mapa')){chart();bag.age=2;if(p){bag.pick=p-1;bag.out=+q.get('sale')||.35;}return RENDER.map(bag);}

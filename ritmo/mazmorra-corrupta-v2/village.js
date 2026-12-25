@@ -17,8 +17,15 @@ const VILLAGE=(()=>{
   forge:[['archer',1,{gold:50,horn:3}],['mage',1,{gold:60,goo:2}],['rogue',1,{gold:60,leg:3}],['warrior',1,{gold:70,plate:2}],['bard',2,{gold:90,leg:4}],['necro',2,{gold:90,goo:4}],['bomber',2,{gold:100,spark:2}],['paladin',2,{gold:100,plate:3}]],
   stage:[['plain',1],['radio',1,{gold:60}],['cave',2,{gold:120,spark:1}]]
  };
- const fresh=()=>({gold:0,parts:{horn:0,leg:0,goo:0,plate:0,spark:0},rest:{},lv:{tavern:0,altar:0,forge:0,stage:0},own:{},team:R.TEAM.map(h=>h.id),relic:'luck',alts:{},song:'plain',visits:0,clients:[],fame:0,mkt:{},pals:{},offers:[],quest:null,done:0,meal:null,bond:{},told:{},skin:{}});
- const load=t=>{const f=fresh();if(!t)return f;const o={...f,...t,parts:{...f.parts,...t.parts},lv:{...f.lv,...t.lv}};if(o.clients.some(c=>!c.k))o.clients=clients(o);if(!o.offers.length)o.offers=offers(o);return o;};
+ const fresh=()=>({gold:0,parts:{horn:0,leg:0,goo:0,plate:0,spark:0},rest:{},lv:{tavern:0,altar:0,forge:0,stage:0},own:{},team:R.TEAM.map(h=>h.id),relic:'luck',alts:{},song:'plain',visits:0,clients:[],fame:0,mkt:{},pals:{},offers:[],quest:null,done:0,meal:null,bond:{},told:{},skin:{},open:[],at:0});
+ const load=t=>{const f=fresh();if(!t)return f;const o={...f,...t,open:t.open||(t.visits||Object.values(t.lv||{}).some(n=>n)?STEPS.slice():[]),parts:{...f.parts,...t.parts},lv:{...f.lv,...t.lv}};if(o.clients.some(c=>!c.k))o.clients=clients(o);if(!o.offers.length)o.offers=offers(o);return o;};
+ // ---------- Apertura poco a poco: una novedad por visita, y solo si se jugó desde la anterior ----------
+ // Quien ya tenía aldea antes de esto (guardado sin open) la conserva entera
+ const STEPS=['start','board','altar','pot','tales','forge','stage'],opened=(t,id)=>id==='gate'||id==='stall'||id==='tavern'||t.open.includes(id)||(t.lv[id]||0)>0;
+ const fits=(t,id)=>id==='pot'?t.lv.tavern>0:id==='tales'?t.lv.tavern>0&&WARES.tavern.some(w=>hearts(t,w[0])>0):true;
+ const pending=t=>!t.open.includes('start')?'start':t.visits>t.at?STEPS.find(id=>!t.open.includes(id)&&fits(t,id))||null:null;
+ // La primera vez deja lo justo para reparar la Taberna y algo que vender, aunque se haya perdido enseguida
+ function unlock(t){const id=pending(t);if(!id)return null;t.open.push(id);t.at=t.visits;if(id==='start'){t.gold=Math.max(t.gold,25);t.parts.horn=Math.max(t.parts.horn,2);t.parts.leg=Math.max(t.parts.leg,2);t.clients=clients({...t,parts:{...t.parts,horn:0}});}return id;}
  // Botín de la partida: también suma si se pierde. kinds = monstruos caídos de cada tipo
  // meal: el plato de esa bajada; start: con quién se empezó; best: mejor combo
  function haul(t,{kinds,rooms=0,hard=0,won=false,best=0,start=t.team,meal=null}){
@@ -63,17 +70,17 @@ const VILLAGE=(()=>{
   q.got=Math.min(q.n,q.kind==='kill'||q.kind==='hero'?q.got+v:Math.max(q.got,v));const ok=q.got>=q.n,e={...q,ok};if(ok){t.gold+=q.gold;t.parts[q.part]+=q.pn;t.quest=null;t.done=(t.done||0)+1;}else if(q.kind!=='kill'&&q.kind!=='hero')q.got=0;if(t.quest)t.quest.slot=-1;return e;}
  // ---------- Cocina: un plato dura una bajada, con algo bueno y algo malo ----------
  const MEALS={spicy:{cost:{leg:2},loot:1.6,hard:true},sweet:{cost:{goo:2},hurt:.5,gold:.5},fizzy:{cost:{spark:1},need:1,hp:60},bone:{cost:{horn:3},luck:1,hp:75}};
- function cook(t,id){if(!t.lv.tavern||t.meal||!pay(t,MEALS[id].cost))return false;t.meal=id;return true;}
+ function cook(t,id){if(!t.lv.tavern||!opened(t,'pot')||t.meal||!pay(t,MEALS[id].cost))return false;t.meal=id;return true;}
  // ---------- Historias: la amistad crece al bajar juntos ----------
  const BOND=[2,7,14],GIFT=[{gold:25},{skin:1},{gold:60,spark:1}];
- const hearts=(t,id)=>BOND.filter(n=>(t.bond[id]||0)>=n).length,tale=(t,id)=>hearts(t,id)>(t.told[id]||0)?t.told[id]||0:-1;
+ const hearts=(t,id)=>BOND.filter(n=>(t.bond[id]||0)>=n).length,tale=(t,id)=>opened(t,'tales')&&hearts(t,id)>(t.told[id]||0)?t.told[id]||0:-1;
  function tell(t,id){const i=tale(t,id);if(i<0)return null;t.told[id]=i+1;const g=GIFT[i];if(g.gold)t.gold+=g.gold;if(g.spark)t.parts.spark+=g.spark;if(g.skin)t.skin[id]=true;return{i,gift:g};}
  const dress=(t,id)=>{if((t.told[id]||0)<2)return false;t.skin[id]=!t.skin[id];return true;};
  const total=t=>Object.values(t.lv).reduce((a,b)=>a+b,0),level=(t,b)=>b==='stall'?total(t)>3?2:1:b==='gate'?1:t.lv[b];
  // Lo que se lleva a la mazmorra
  const setup=t=>({team:t.team.map(id=>({id,rar:0})),alts:{...t.alts},relic:t.lv.altar&&t.relic!=='luck'?t.relic:null,song:t.lv.stage?t.song:'plain',meal:t.meal});
  // ¿Hay algo nuevo que se pueda pagar? Para el aviso sobre el edificio
- const ready=(t,b)=>b==='stall'?t.clients.some(c=>t.parts[c.part]>=c.n):b==='gate'?false:!!(next(t,b)&&can(t,next(t,b)))||t.lv[b]>0&&WARES[b].some(w=>w[2]&&!has(t,b,w[0])&&t.lv[b]>=w[1]&&can(t,w[2]));
- return{PARTS,SPOTS,BUILD,WARES,PRICE,fresh,load,haul,lacks,can,next,build,has,buy,using,use,clients,LIKES,base,range,face,offer,pass,offers,accept,MEALS,cook,BOND,hearts,tale,tell,dress,total,level,setup,ready};
+ const ready=(t,b)=>!opened(t,b)?false:b==='stall'?t.clients.some(c=>t.parts[c.part]>=c.n):b==='gate'?false:!!(next(t,b)&&can(t,next(t,b)))||t.lv[b]>0&&WARES[b].some(w=>w[2]&&!has(t,b,w[0])&&t.lv[b]>=w[1]&&can(t,w[2]));
+ return{STEPS,opened,pending,unlock,PARTS,SPOTS,BUILD,WARES,PRICE,fresh,load,haul,lacks,can,next,build,has,buy,using,use,clients,LIKES,base,range,face,offer,pass,offers,accept,MEALS,cook,BOND,hearts,tale,tell,dress,total,level,setup,ready};
 })();
 if(typeof module!=='undefined')module.exports=VILLAGE;

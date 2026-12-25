@@ -1,7 +1,7 @@
 // La portada: la boca de la mazmorra, los cuatro héroes junto al fuego y el menú. No enseña ni la pista ni al Tragón
 const TITLE=(()=>{
  const K=RENDER.kit,L=TOWN.lamp,{rect,spr,pic,text,tw,puff,shadow,mix,cl,ease,mod,R,blend,INK,DARK,FOE,GOLD,LIT}=K,BW=320,BH=180,M=12,X=12,WD=136;
- let g,S,o={},U=null,hot=[],t=0;const fresh=()=>U={age:0,mx:160,my:90,px:0,hover:null,kb:false,go:0,run:null,sp:{},eye:0,hop:{},drag:false};
+ let last=0,g,S,o={},U=null,hot=[],t=0;const fresh=()=>U={age:0,mx:160,my:90,px:0,hover:null,kb:false,go:0,run:null,sp:{},eye:0,hop:{},drag:false};
  const spot=(id,x,y,w,h)=>hot.push([id,x,y,w,h]),at=(x,y)=>{for(const[id,a,b,w,h]of hot)if(x>=a&&x<a+w&&y>=b&&y<b+h)return id;return null;};
  // ---------- Escena ----------
  const CREW=[['archer',176,160],['mage',204,155],['rogue',268,155],['warrior',296,160]];
@@ -39,7 +39,8 @@ const TITLE=(()=>{
  function menu(){if(!o.sub){row('2','J',o.loading?'Cargando...':'Jugar',74,22,true,(x,m,on)=>{const b=R(on?Math.abs(Math.sin(t*Math.PI))*3:0);for(let i=0;i<5;i++)rect(x+WD-16+i+b,m-5+i,1,10-i*2,'#fce49c');});row('3','K','Tutorial',102,15,false);row('1','F','Modo',121,15,false,flag(o.easy?'Fácil':'Normal',o.easy));row('0','D','Ajustes',140,15,false);
    if(o.record&&!U.go){text('Récord: '+o.record+'%',X,168,'#fce49c',{al:'l'});}}
   else{text('Ajustes',X+2,80,'#fce49c',{al:'l',u:2});row('3','K','Volumen',92,15,false,(x,m)=>{for(let i=0;i<10;i++){const v=i<R(o.volume*10);rect(x+62+i*7,m-1-i*.4,5,5+i*.4,DARK);rect(x+63+i*7,m-i*.4,3,3+i*.4,v?GOLD:'#64547c');}});spot('vol',X+58,90,80,19);row('0','D','Menos movimiento',111,15,false,flag(o.calm?'Sí':'No',o.calm));row('2','J','Volver',130,15,false);}}
- function frame(n){o=n;S=K.S;if(!U||!K.ready){if(!K.ready)return;fresh();}const dt=n.dt||0;U.age+=dt;t=S.time*1.65;U.px+=((U.kb?0:cl(U.mx/BW)*2-1)-U.px)*Math.min(1,dt*3);for(const k in U.sp)U.sp[k]+=((U.hover===k?1:0)-U.sp[k])*Math.min(1,dt*16);for(const k in U.hop){U.hop[k]+=dt*3;if(U.hop[k]>1)delete U.hop[k];}
+ // Si hubo un rato sin portada (aldea, partida), empieza de nuevo y no se queda a medio salir
+ function frame(n){o=n;S=K.S;const now=performance.now();if(now-last>400&&U&&U.go)U=null;last=now;if(!U||!K.ready){if(!K.ready)return;fresh();}const dt=n.dt||0;U.age+=dt;t=S.time*1.65;U.px+=((U.kb?0:cl(U.mx/BW)*2-1)-U.px)*Math.min(1,dt*3);for(const k in U.sp)U.sp[k]+=((U.hover===k?1:0)-U.sp[k])*Math.min(1,dt*16);for(const k in U.hop){U.hop[k]+=dt*3;if(U.hop[k]>1)delete U.hop[k];}
   g=K.g;hot=[];S.gray=0;S.shake=0;g.setTransform(2,0,0,2,0,0);g.globalAlpha=1;rect(0,0,BW,BH,'#302430');scene();const H=hot;hot=[];logo();menu();
   hot.reverse();hot.push(...H);
   if(U.go){U.go+=dt;const r=200*(1-ease((U.go-.35)/.45));if(r<200)for(let y=0;y<BH;y++){const d=Math.abs(y-90),w=d<r?Math.sqrt(r*r-d*d):0;if(w<160){rect(0,y,Math.max(1,160-w),1,DARK);rect(160+w,y,Math.max(1,160-w),1,DARK);}}
