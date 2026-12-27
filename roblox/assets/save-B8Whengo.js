@@ -1,0 +1,1 @@
+var e={get:(e,t)=>{try{return JSON.parse(localStorage.getItem(e)??`null`)??t}catch{return t}},set:(e,t)=>{try{localStorage.setItem(e,JSON.stringify(t))}catch{}}};export{e as t};
